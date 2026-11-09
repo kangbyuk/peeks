@@ -2330,8 +2330,197 @@ async function fetchAllKboGames() {
     });
 }
 
+// ── 경기별 선수 기록 (박스스코어) ──
+// 반환 형태: { ok, away: { groups }, home: { groups } }
+//   group = { title, labels: [..], rows: [{ name, pos, stats: [..], bench, badges }] }
+
+const BOX_ESPN_COLUMNS = {
+  nba: { _: ['MIN', 'PTS', 'REB', 'AST', 'FG', '3PT', 'STL', 'BLK', '+/-'] },
+  mlb: {
+    batting:  ['H-AB', 'R', 'RBI', 'HR', 'BB', 'K', 'AVG'],
+    pitching: ['IP', 'H', 'R', 'ER', 'BB', 'K', 'ERA']
+  }
+};
+const BOX_GROUP_TITLES = { batting: '타자', pitching: '투수' };
+
+function espnSummaryUrls(sport, gameId, leagueId) {
+  const path = sport === 'nba' ? 'basketball/nba'
+    : sport === 'mlb' ? 'baseball/mlb'
+      : `soccer/${leagueId || 'eng.1'}`;
+  const q = `summary?event=${encodeURIComponent(String(gameId))}`;
+  return [
+    `https://site.api.espn.com/apis/site/v2/sports/${path}/${q}`,
+    `https://site.web.api.espn.com/apis/site/v2/sports/${path}/${q}`
+  ];
+}
+
+/** 팀 id → 'home' | 'away' (summary header 기준) */
+function espnHomeAwayById(data) {
+  const map = {};
+  (data?.header?.competitions?.[0]?.competitors || []).forEach((c) => {
+    const id = String(c.team?.id ?? c.id ?? '');
+    if (id) map[id] = c.homeAway;
+  });
+  return map;
+}
+
+function parseEspnPlayerBox(data, sport) {
+  const side = espnHomeAwayById(data);
+  const out = { away: { groups: [] }, home: { groups: [] } };
+  (data?.boxscore?.players || []).forEach((teamBlock) => {
+    const ha = side[String(teamBlock.team?.id ?? '')];
+    if (ha !== 'home' && ha !== 'away') return;
+    (teamBlock.statistics || []).forEach((st) => {
+      const wanted = BOX_ESPN_COLUMNS[sport]?.[st.type || '_'] || BOX_ESPN_COLUMNS[sport]?._;
+      if (!wanted) return;
+      const labels = st.labels || [];
+      const idx = wanted.map((l) => labels.indexOf(l));
+      const rows = (st.athletes || [])
+        .filter((a) => !a.didNotPlay && Array.isArray(a.stats) && a.stats.length)
+        .map((a) => ({
+          name: a.athlete?.shortName || a.athlete?.displayName || '',
+          pos: a.position?.abbreviation || a.athlete?.position?.abbreviation || '',
+          stats: idx.map((i) => (i >= 0 ? String(a.stats[i] ?? '') : '')),
+          bench: a.starter === false,
+          badges: a.ejected ? '퇴장' : ''
+        }));
+      if (!rows.length) return;
+      out[ha].groups.push({
+        title: BOX_GROUP_TITLES[st.type] || '',
+        labels: wanted.map((l) => (l === '3PT' ? '3P' : l)),
+        rows
+      });
+    });
+  });
+  return out;
+}
+
+function parseEspnSoccerBox(data) {
+  const out = { away: { groups: [] }, home: { groups: [] } };
+  const side = espnHomeAwayById(data);
+  const cols = ['G', 'A', 'SHOT', 'SOG', 'SV'];
+  (data?.rosters || []).forEach((r) => {
+    const ha = r.homeAway || side[String(r.team?.id ?? '')];
+    if (ha !== 'home' && ha !== 'away') return;
+    const rows = (r.roster || [])
+      .filter((p) => p.starter || p.subbedIn)
+      .map((p) => {
+        const s = {};
+        (p.stats || []).forEach((x) => { s[x.abbreviation] = Number(x.value) || 0; });
+        const badges = [
+          s.YC > 0 ? '🟨' : '',
+          s.RC > 0 ? '🟥' : '',
+          p.subbedIn ? '↑' : '',
+          p.subbedOut ? '↓' : ''
+        ].filter(Boolean).join('');
+        return {
+          name: p.athlete?.shortName || p.athlete?.displayName || '',
+          pos: p.position?.abbreviation || '',
+          stats: cols.map((c) => (s[c] ? String(s[c]) : '')),
+          bench: !p.starter,
+          badges
+        };
+      });
+    if (rows.length) {
+      out[ha].groups.push({ title: '', labels: ['골', '도움', '슈팅', '유효', '선방'], rows });
+    }
+  });
+  return out;
+}
+
+/** 네이버 KBO 경기 기록 — 필드명이 바뀌어도 버티도록 후보 키를 순서대로 확인 */
+function pickField(o, keys) {
+  for (const k of keys) {
+    if (o && o[k] !== undefined && o[k] !== null && o[k] !== '') return String(o[k]);
+  }
+  return '';
+}
+
+function parseKboRecord(record) {
+  const rd = record?.recordData || record || {};
+  const batters = rd.battersBoxscore || {};
+  const pitchers = rd.pitchersBoxscore || {};
+  const out = { away: { groups: [] }, home: { groups: [] } };
+  ['away', 'home'].forEach((ha) => {
+    const bat = Array.isArray(batters[ha]) ? batters[ha] : [];
+    const pit = Array.isArray(pitchers[ha]) ? pitchers[ha] : [];
+    if (bat.length) {
+      out[ha].groups.push({
+        title: '타자',
+        labels: ['타수', '안타', '타점', '득점', '홈런', '볼넷', '삼진', '타율'],
+        rows: bat.map((b) => ({
+          name: pickField(b, ['name', 'playerName']),
+          pos: pickField(b, ['pos', 'position']),
+          stats: [
+            pickField(b, ['ab']), pickField(b, ['hit', 'h']), pickField(b, ['rbi']),
+            pickField(b, ['run', 'r']), pickField(b, ['hr']), pickField(b, ['bb']),
+            pickField(b, ['kk', 'so', 'k']), pickField(b, ['hra', 'avg'])
+          ],
+          bench: false,
+          badges: ''
+        }))
+      });
+    }
+    if (pit.length) {
+      out[ha].groups.push({
+        title: '투수',
+        labels: ['이닝', '피안타', '실점', '자책', '볼넷', '삼진', 'ERA'],
+        rows: pit.map((p) => ({
+          name: pickField(p, ['name', 'playerName']),
+          pos: pickField(p, ['wls', 'result']),
+          stats: [
+            pickField(p, ['inn', 'ip']), pickField(p, ['hit', 'h']), pickField(p, ['r', 'run']),
+            pickField(p, ['er']), pickField(p, ['bb']), pickField(p, ['kk', 'so', 'k']),
+            pickField(p, ['era'])
+          ],
+          bench: false,
+          badges: ''
+        }))
+      });
+    }
+  });
+  return out;
+}
+
+function boxHasRows(box) {
+  return ['away', 'home'].some((ha) => box?.[ha]?.groups?.some((g) => g.rows.length));
+}
+
+async function fetchGameBoxscore(sport, gameId, leagueId = null) {
+  if (!gameId) return { ok: false };
+  if (sport === 'kbo') {
+    const url = `https://api-gw.sports.naver.com/schedule/games/${encodeURIComponent(String(gameId))}/record`;
+    try {
+      const response = await axios.get(url, { timeout: 15000, headers: KBO_HEADERS });
+      const box = parseKboRecord(response.data?.result);
+      if (boxHasRows(box)) return { ok: true, ...box };
+      console.warn('[box:kbo] 기록 형식을 알 수 없음', Object.keys(response.data?.result?.recordData || response.data?.result || {}));
+      return { ok: false };
+    } catch (err) {
+      console.error('[box:kbo] 실패', err.message);
+      return { ok: false };
+    }
+  }
+  for (const url of espnSummaryUrls(sport, gameId, leagueId)) {
+    try {
+      const response = await axios.get(url, { timeout: 15000, headers: HTTP_HEADERS });
+      const box = (sport === 'soccer' || sport === 'worldcup')
+        ? parseEspnSoccerBox(response.data)
+        : parseEspnPlayerBox(response.data, sport);
+      return boxHasRows(box) ? { ok: true, ...box } : { ok: false, empty: true };
+    } catch (err) {
+      console.error(`[box:${sport}] 실패`, { url, message: err.message });
+    }
+  }
+  return { ok: false };
+}
+
 app.whenReady().then(() => {
   createWindow();
+
+  ipcMain.handle('game:fetchBoxscore', async (_, sport, gameId, leagueId = null) => {
+    return fetchGameBoxscore(sport, gameId, leagueId);
+  });
 
   ipcMain.on('window:minimize', (event) => {
     BrowserWindow.fromWebContents(event.sender)?.minimize();

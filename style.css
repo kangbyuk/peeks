@@ -3102,3 +3102,81 @@ body.coder-mode .empty-state-btn {
 .standings-tab--wc.active {
   border-bottom-color: #f2c94c;
 }
+
+/* ── 경기별 선수 기록 (전체 경기 행 클릭 시 펼침) ── */
+.game-row--box { cursor: pointer; }
+.game-row.is-open { background: var(--surface-active); }
+
+.box-panel {
+  margin: 2px 0 8px;
+  padding: 8px 10px 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+}
+
+.bx-msg {
+  font-size: 9.5px;
+  color: var(--text-3);
+  text-align: center;
+  padding: 6px 0;
+}
+
+.bx-team + .bx-team {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+}
+
+.bx-team-name {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+
+.bx-group-title {
+  font-size: 8.5px;
+  color: var(--text-3);
+  letter-spacing: 0.5px;
+  margin: 6px 0 2px;
+}
+
+.bx-scroll { overflow-x: auto; }
+
+.bx-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bx-table th {
+  font-weight: 500;
+  color: var(--text-3);
+  text-align: right;
+  padding: 2px 4px;
+  border-bottom: 1px solid var(--hairline);
+  white-space: nowrap;
+}
+
+.bx-table td {
+  color: var(--text-2);
+  text-align: right;
+  padding: 2px 4px;
+  white-space: nowrap;
+}
+
+.bx-table .bx-name {
+  text-align: left;
+  width: 100%;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bx-player { color: var(--text); }
+.bx-bench .bx-player { color: var(--text-2); }
+.bx-pos { margin-left: 5px; color: var(--text-3); font-size: 8px; }
+.bx-badges { margin-left: 4px; font-size: 8px; }
+.bx-table tbody tr:hover td { background: var(--surface-hover); }

@@ -29,6 +29,9 @@ contextBridge.exposeInMainWorld('standingsAPI', {
   kboFetchNextGame:     (teamCode) => ipcRenderer.invoke('kbo:fetchNextGame', teamCode),
   kboFetchAllGames:     () => ipcRenderer.invoke('kbo:fetchAllGames'),
   kboGetTeams:          () => ipcRenderer.invoke('kbo:getTeams'),
+  // 경기별 선수 기록
+  fetchBoxscore: (sport, gameId, leagueId = null) =>
+    ipcRenderer.invoke('game:fetchBoxscore', sport, gameId, leagueId),
   /** 몰래보기: 최소화/숨김 시 렌더러가 폴링 간격 조절 */
   onPeekWindowState: (handler) => {
     if (typeof handler !== 'function') return () => {};

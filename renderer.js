@@ -184,6 +184,10 @@ const I18N = {
     'calendar.otherSportsHint': '월드컵은 자동 표시됩니다. MLB·NBA 등 다른 리그는 설정에서 응원 팀을 선택하세요.',
     'calendar.thisWeek': '이번 주',
     'calendar.noGame': '경기 없음',
+    'box.player': '선수',
+    'box.loading': '선수 기록 불러오는 중...',
+    'box.empty': '아직 선수 기록이 없습니다.',
+    'box.error': '선수 기록을 불러오지 못했습니다.',
     'calendar.scheduled': '예정',
     'calendar.finished': '종료',
     'calendar.home': '홈',
@@ -307,6 +311,10 @@ const I18N = {
     'calendar.otherSportsHint': 'World Cup shows automatically. Select favorite teams in Settings for MLB, NBA, and other leagues.',
     'calendar.thisWeek': 'This week',
     'calendar.noGame': 'No games',
+    'box.player': 'Player',
+    'box.loading': 'Loading player stats...',
+    'box.empty': 'No player stats yet.',
+    'box.error': 'Could not load player stats.',
     'calendar.scheduled': 'Scheduled',
     'calendar.finished': 'Final',
     'calendar.home': 'Home',
@@ -2027,7 +2035,7 @@ function gameRowHTML(game, sport) {
     : `<span class="gr-score">${game.away.score}</span><span class="gr-vs">–</span><span class="gr-score">${game.home.score}</span>`;
 
   return `
-    <div class="game-row">
+    <div class="game-row${game.state !== 'pre' ? ' game-row--box' : ''}"${boxRowAttrs(game.state !== 'pre', sport, game.id, sport === 'soccer' ? venue.leagueId : sport === 'worldcup' ? WC_LEAGUE_ID : '')}>
       <span class="gr-status ${statusCls}">${escapeHtmlText(String(statusText))}</span>
       ${allGamesTeamCell('away', sport, game.away)}
       <div class="gr-center">${center}</div>
@@ -2264,7 +2272,8 @@ function kboGameRowHTML(g) {
     : `<span class="gr-abbr">${escapeHtmlText(g.awayAbbr)}</span><span class="gr-vs">@</span><span class="gr-abbr">${escapeHtmlText(g.homeAbbr)}</span>`;
 
   // MLB·NBA와 동일: span + 투명 배경 (button 쓰면 OS 기본 흰 박스가 생김)
-  return `<div class="game-row">
+  const boxable = state === 'live' || state === 'post';
+  return `<div class="game-row${boxable ? ' game-row--box' : ''}"${boxRowAttrs(boxable, 'kbo', g.gameId, '')}>
     <span class="gr-status ${statusCls}">${escapeHtmlText(String(statusText))}</span>
     ${allGamesTeamCell('away', 'kbo', { logo: g.awayLogo, name: g.awayName, abbr: g.awayAbbr })}
     <div class="gr-center">${center}</div>
@@ -2309,9 +2318,103 @@ function renderAllGames() {
     const gSport = activeGamesSport === 'worldcup' ? 'worldcup' : activeGamesSport;
     allGamesListEl.innerHTML = games.map((g) => gameRowHTML(g, gSport)).join('');
   }
+  restoreOpenBoxPanel();
   syncSoccerGamesSubtabsVisibility();
   syncAllGamesSeasonBadge();
 }
+
+// ── 경기별 선수 기록 (전체 경기 행 클릭 → 아래로 펼침) ──
+const BOX_CACHE_TTL_MS = 30 * 1000;   // 경기 중에는 30초마다 새로 받음
+const boxCache = new Map();           // key → { data, at, live }
+let openBoxKey = null;
+
+function boxRowAttrs(enabled, sport, id, leagueId) {
+  if (!enabled || !id) return '';
+  return ` data-box-sport="${escapeHtmlText(sport)}" data-box-id="${escapeHtmlText(String(id))}" data-box-league="${escapeHtmlText(leagueId || '')}"`;
+}
+
+function boxKeyOfRow(row) {
+  return `${row.dataset.boxSport}:${row.dataset.boxLeague}:${row.dataset.boxId}`;
+}
+
+function boxTableHTML(group) {
+  const head = group.labels.map((l) => `<th>${escapeHtmlText(l)}</th>`).join('');
+  const body = group.rows.map((r) => `
+    <tr class="${r.bench ? 'bx-bench' : ''}">
+      <td class="bx-name"><span class="bx-player">${escapeHtmlText(r.name)}</span>${r.pos ? `<span class="bx-pos">${escapeHtmlText(r.pos)}</span>` : ''}${r.badges ? `<span class="bx-badges">${escapeHtmlText(r.badges)}</span>` : ''}</td>
+      ${r.stats.map((v) => `<td>${escapeHtmlText(v)}</td>`).join('')}
+    </tr>`).join('');
+  return `
+    ${group.title ? `<div class="bx-group-title">${escapeHtmlText(group.title)}</div>` : ''}
+    <div class="bx-scroll"><table class="bx-table"><thead><tr><th class="bx-name">${escapeHtmlText(t('box.player'))}</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
+function boxPanelHTML(row, entry) {
+  if (!entry) return `<div class="bx-msg">${escapeHtmlText(t('box.loading'))}</div>`;
+  const d = entry.data;
+  if (!d?.ok) return `<div class="bx-msg">${escapeHtmlText(t(d?.empty ? 'box.empty' : 'box.error'))}</div>`;
+  const teamName = (ha) => row.querySelector(`.gr-team-slot--${ha} .gr-team-name`)?.textContent || '';
+  return ['away', 'home'].map((ha) => {
+    const groups = d[ha]?.groups || [];
+    if (!groups.length) return '';
+    return `<div class="bx-team"><div class="bx-team-name">${escapeHtmlText(teamName(ha))}</div>${groups.map(boxTableHTML).join('')}</div>`;
+  }).join('');
+}
+
+function renderBoxPanel(row) {
+  allGamesListEl.querySelectorAll('.box-panel').forEach((el) => el.remove());
+  allGamesListEl.querySelectorAll('.game-row.is-open').forEach((el) => el.classList.remove('is-open'));
+  if (!row) return;
+  row.classList.add('is-open');
+  const panel = document.createElement('div');
+  panel.className = 'box-panel';
+  panel.innerHTML = boxPanelHTML(row, boxCache.get(boxKeyOfRow(row)));
+  row.after(panel);
+}
+
+async function ensureBoxData(row) {
+  const key = boxKeyOfRow(row);
+  const live = !!row.querySelector('.gr-status.live, .gr-status--live');
+  const cached = boxCache.get(key);
+  if (cached && (!cached.live || Date.now() - cached.at < BOX_CACHE_TTL_MS)) return;
+  if (cached?.pending) return;
+  if (cached) cached.pending = true;
+  else boxCache.set(key, null);
+  let data;
+  try {
+    data = await window.standingsAPI.fetchBoxscore(row.dataset.boxSport, row.dataset.boxId, row.dataset.boxLeague || null);
+  } catch (err) {
+    console.error('[box] 로딩 실패', err);
+    data = { ok: false };
+  }
+  boxCache.set(key, { data, at: Date.now(), live });
+  if (openBoxKey !== key) return;
+  const current = [...allGamesListEl.querySelectorAll('.game-row--box')].find((r) => boxKeyOfRow(r) === key);
+  if (current) renderBoxPanel(current);
+}
+
+/** 목록이 새로 그려진 뒤 열려 있던 경기 기록 다시 붙이기 */
+function restoreOpenBoxPanel() {
+  if (!openBoxKey) return;
+  const row = [...allGamesListEl.querySelectorAll('.game-row--box')].find((r) => boxKeyOfRow(r) === openBoxKey);
+  if (!row) return;
+  renderBoxPanel(row);
+  ensureBoxData(row);
+}
+
+allGamesListEl?.addEventListener('click', (e) => {
+  const row = e.target.closest('.game-row--box');
+  if (!row || !allGamesListEl.contains(row)) return;
+  const key = boxKeyOfRow(row);
+  if (openBoxKey === key) {
+    openBoxKey = null;
+    renderBoxPanel(null);
+    return;
+  }
+  openBoxKey = key;
+  renderBoxPanel(row);
+  ensureBoxData(row);
+});
 
 // ── 전체 경기 데이터 로드 ──
 async function loadAllGames(
