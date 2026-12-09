@@ -36,8 +36,14 @@ else
   gh release create "$TAG" --repo "$REPO" --target main --latest --title "$TITLE" --notes-file "$NOTES"
 fi
 
+# README 다운로드 버튼용 고정 이름 사본 (releases/latest/download/<이름> 으로 항상 최신 연결)
+STABLE_DMG="$ROOT/dist/PEEKS-mac.dmg"
+STABLE_EXE="$ROOT/dist/PEEKS-windows-setup.exe"
+cp "$DMG" "$STABLE_DMG"
+cp "$EXE" "$STABLE_EXE"
+
 echo "에셋 업로드 중..."
-gh release upload "$TAG" --repo "$REPO" --clobber "$DMG" "$EXE"
+gh release upload "$TAG" --repo "$REPO" --clobber "$DMG" "$EXE" "$STABLE_DMG" "$STABLE_EXE"
 
 echo ""
 echo "완료. 릴리스 페이지:"
