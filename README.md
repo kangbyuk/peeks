@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/kangbyuk/peeks/releases/latest"><img src="https://img.shields.io/github/v/release/kangbyuk/peeks?label=최신%20버전&color=2ea043" alt="최신 버전" /></a>
+  <a href="https://github.com/kangbyuk/peeks/releases/latest"><img src="https://img.shields.io/github/v/release/kangbyuk/peeks?label=%EC%B5%9C%EC%8B%A0%20%EB%B2%84%EC%A0%84&color=2ea043" alt="최신 버전" /></a>
   <img src="https://img.shields.io/badge/NBA%20·%20MLB%20·%20KBO%20·%20축구-지원-555" alt="지원 리그" />
 </p>
 
