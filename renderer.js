@@ -2035,7 +2035,7 @@ function gameRowHTML(game, sport) {
     : `<span class="gr-score">${game.away.score}</span><span class="gr-vs">–</span><span class="gr-score">${game.home.score}</span>`;
 
   return `
-    <div class="game-row${game.state !== 'pre' ? ' game-row--box' : ''}"${boxRowAttrs(game.state !== 'pre', sport, game.id, sport === 'soccer' ? venue.leagueId : sport === 'worldcup' ? WC_LEAGUE_ID : '')}>
+    <div class="game-row${game.state !== 'pre' ? ' box-row' : ''}"${boxRowAttrs(game.state !== 'pre', sport, game.id, sport === 'soccer' ? venue.leagueId : sport === 'worldcup' ? WC_LEAGUE_ID : '', { live: game.state === 'in', awayName: game.away?.name, homeName: game.home?.name })}>
       <span class="gr-status ${statusCls}">${escapeHtmlText(String(statusText))}</span>
       ${allGamesTeamCell('away', sport, game.away)}
       <div class="gr-center">${center}</div>
@@ -2273,7 +2273,7 @@ function kboGameRowHTML(g) {
 
   // MLB·NBA와 동일: span + 투명 배경 (button 쓰면 OS 기본 흰 박스가 생김)
   const boxable = state === 'live' || state === 'post';
-  return `<div class="game-row${boxable ? ' game-row--box' : ''}"${boxRowAttrs(boxable, 'kbo', g.gameId, '')}>
+  return `<div class="game-row${boxable ? ' box-row' : ''}"${boxRowAttrs(boxable, 'kbo', g.gameId, '', { live: state === 'live', awayName: g.awayName, homeName: g.homeName })}>
     <span class="gr-status ${statusCls}">${escapeHtmlText(String(statusText))}</span>
     ${allGamesTeamCell('away', 'kbo', { logo: g.awayLogo, name: g.awayName, abbr: g.awayAbbr })}
     <div class="gr-center">${center}</div>
@@ -2318,19 +2318,27 @@ function renderAllGames() {
     const gSport = activeGamesSport === 'worldcup' ? 'worldcup' : activeGamesSport;
     allGamesListEl.innerHTML = games.map((g) => gameRowHTML(g, gSport)).join('');
   }
-  restoreOpenBoxPanel();
+  restoreOpenBoxPanel(allGamesListEl);
   syncSoccerGamesSubtabsVisibility();
   syncAllGamesSeasonBadge();
 }
 
-// ── 경기별 선수 기록 (전체 경기 행 클릭 → 아래로 펼침) ──
+// ── 경기별 선수 기록 (전체 경기·달력 행 클릭 → 아래로 펼침) ──
 const BOX_CACHE_TTL_MS = 30 * 1000;   // 경기 중에는 30초마다 새로 받음
 const boxCache = new Map();           // key → { data, at, live }
-let openBoxKey = null;
+const boxOpenKeys = new Map();        // 목록 요소 → 열려 있는 경기 key
 
-function boxRowAttrs(enabled, sport, id, leagueId) {
+/**
+ * 클릭 가능한 행에 붙일 data 속성
+ * opts: { live, awayName, homeName, homeFirst }
+ */
+function boxRowAttrs(enabled, sport, id, leagueId, opts = {}) {
   if (!enabled || !id) return '';
-  return ` data-box-sport="${escapeHtmlText(sport)}" data-box-id="${escapeHtmlText(String(id))}" data-box-league="${escapeHtmlText(leagueId || '')}"`;
+  const a = (k, v) => ` data-box-${k}="${escapeHtmlText(String(v ?? ''))}"`;
+  return a('sport', sport) + a('id', id) + a('league', leagueId || '')
+    + a('away', opts.awayName) + a('home', opts.homeName)
+    + (opts.live ? a('live', '1') : '')
+    + (opts.homeFirst ? a('first', 'home') : '');
 }
 
 function boxKeyOfRow(row) {
@@ -2353,17 +2361,22 @@ function boxPanelHTML(row, entry) {
   if (!entry) return `<div class="bx-msg">${escapeHtmlText(t('box.loading'))}</div>`;
   const d = entry.data;
   if (!d?.ok) return `<div class="bx-msg">${escapeHtmlText(t(d?.empty ? 'box.empty' : 'box.error'))}</div>`;
-  const teamName = (ha) => row.querySelector(`.gr-team-slot--${ha} .gr-team-name`)?.textContent || '';
-  return ['away', 'home'].map((ha) => {
+  const order = row.dataset.boxFirst === 'home' ? ['home', 'away'] : ['away', 'home'];
+  return order.map((ha) => {
     const groups = d[ha]?.groups || [];
     if (!groups.length) return '';
-    return `<div class="bx-team"><div class="bx-team-name">${escapeHtmlText(teamName(ha))}</div>${groups.map(boxTableHTML).join('')}</div>`;
+    const name = ha === 'home' ? row.dataset.boxHome : row.dataset.boxAway;
+    return `<div class="bx-team"><div class="bx-team-name">${escapeHtmlText(name || '')}</div>${groups.map(boxTableHTML).join('')}</div>`;
   }).join('');
 }
 
-function renderBoxPanel(row) {
-  allGamesListEl.querySelectorAll('.box-panel').forEach((el) => el.remove());
-  allGamesListEl.querySelectorAll('.game-row.is-open').forEach((el) => el.classList.remove('is-open'));
+function findBoxRow(container, key) {
+  return [...container.querySelectorAll('.box-row')].find((r) => boxKeyOfRow(r) === key) || null;
+}
+
+function renderBoxPanel(container, row) {
+  container.querySelectorAll('.box-panel').forEach((el) => el.remove());
+  container.querySelectorAll('.box-row.is-open').forEach((el) => el.classList.remove('is-open'));
   if (!row) return;
   row.classList.add('is-open');
   const panel = document.createElement('div');
@@ -2372,12 +2385,12 @@ function renderBoxPanel(row) {
   row.after(panel);
 }
 
-async function ensureBoxData(row) {
+async function ensureBoxData(container, row) {
   const key = boxKeyOfRow(row);
-  const live = !!row.querySelector('.gr-status.live, .gr-status--live');
+  const live = row.dataset.boxLive === '1';
   const cached = boxCache.get(key);
+  if (cached === null || cached?.pending) return;   // 이미 불러오는 중
   if (cached && (!cached.live || Date.now() - cached.at < BOX_CACHE_TTL_MS)) return;
-  if (cached?.pending) return;
   if (cached) cached.pending = true;
   else boxCache.set(key, null);
   let data;
@@ -2387,34 +2400,42 @@ async function ensureBoxData(row) {
     console.error('[box] 로딩 실패', err);
     data = { ok: false };
   }
-  boxCache.set(key, { data, at: Date.now(), live });
-  if (openBoxKey !== key) return;
-  const current = [...allGamesListEl.querySelectorAll('.game-row--box')].find((r) => boxKeyOfRow(r) === key);
-  if (current) renderBoxPanel(current);
+  // 실패는 캐시에 오래 두지 않음 → 다음에 열 때 다시 시도
+  boxCache.set(key, { data, at: Date.now(), live: live || !data?.ok });
+  if (boxOpenKeys.get(container) !== key) return;
+  const current = findBoxRow(container, key);
+  if (current) renderBoxPanel(container, current);
 }
 
 /** 목록이 새로 그려진 뒤 열려 있던 경기 기록 다시 붙이기 */
-function restoreOpenBoxPanel() {
-  if (!openBoxKey) return;
-  const row = [...allGamesListEl.querySelectorAll('.game-row--box')].find((r) => boxKeyOfRow(r) === openBoxKey);
+function restoreOpenBoxPanel(container) {
+  const key = container && boxOpenKeys.get(container);
+  if (!key) return;
+  const row = findBoxRow(container, key);
   if (!row) return;
-  renderBoxPanel(row);
-  ensureBoxData(row);
+  renderBoxPanel(container, row);
+  ensureBoxData(container, row);
 }
 
-allGamesListEl?.addEventListener('click', (e) => {
-  const row = e.target.closest('.game-row--box');
-  if (!row || !allGamesListEl.contains(row)) return;
-  const key = boxKeyOfRow(row);
-  if (openBoxKey === key) {
-    openBoxKey = null;
-    renderBoxPanel(null);
-    return;
-  }
-  openBoxKey = key;
-  renderBoxPanel(row);
-  ensureBoxData(row);
-});
+function bindBoxList(container) {
+  container?.addEventListener('click', (e) => {
+    const row = e.target.closest('.box-row');
+    if (!row || !container.contains(row)) return;
+    if (e.target.closest('button, a')) return;   // 행 안의 버튼(국가 필터 등)은 그대로 동작
+    const key = boxKeyOfRow(row);
+    if (boxOpenKeys.get(container) === key) {
+      boxOpenKeys.delete(container);
+      renderBoxPanel(container, null);
+      return;
+    }
+    boxOpenKeys.set(container, key);
+    renderBoxPanel(container, row);
+    ensureBoxData(container, row);
+  });
+}
+
+bindBoxList(allGamesListEl);
+bindBoxList(calendarEventsListEl);
 
 // ── 전체 경기 데이터 로드 ──
 async function loadAllGames(
@@ -3467,7 +3488,9 @@ function calendarMatchRowHTML(ev, { showLeague = false } = {}) {
       <span class="cal-match-score">${escapeHtmlText(awayScore)}</span>`;
   }
 
-  return `<article class="cal-match">
+  const gameId = ev.gameId || String(ev.id || '').split('_')[1] || '';
+  const boxable = !isPre && ev.state !== 'cancel';
+  return `<article class="cal-match${boxable ? ' box-row' : ''}"${boxRowAttrs(boxable, ev.sport, gameId, ev.sport === 'worldcup' ? (ev.leagueId || WC_LEAGUE_ID) : ev.leagueId, { live: isLive, awayName: away.name, homeName: home.name, homeFirst: true })}>
     <div class="cal-match-meta">
       ${showLeague ? `<span class="cal-match-league" title="${escapeHtmlText(calendarSectionLabel(ev))}">${calendarSectionEmoji(ev)}</span>` : ''}
       <span class="cal-match-time">${escapeHtmlText(formatCalendarTime(ev.date, { sport: ev.sport, homeAbbr: home.abbr, leagueId: ev.leagueId }))}</span>
@@ -3527,6 +3550,7 @@ function renderCalendarEventsList(anchorKey) {
         ${items.length ? `<div class="cal-section-body">${rows}</div>` : ''}
       </section>`;
     }).join('');
+  restoreOpenBoxPanel(calendarEventsListEl);
 }
 
 function renderCalendar() {

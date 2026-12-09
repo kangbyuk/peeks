@@ -3104,8 +3104,11 @@ body.coder-mode .empty-state-btn {
 }
 
 /* ── 경기별 선수 기록 (전체 경기 행 클릭 시 펼침) ── */
-.game-row--box { cursor: pointer; }
+.box-row { cursor: pointer; }
 .game-row.is-open { background: var(--surface-active); }
+.cal-match.box-row:hover { background: var(--surface-hover); }
+.cal-match.is-open { background: var(--surface-active); border-color: var(--hairline-strong, var(--hairline)); }
+.cal-section-body .box-panel { margin-top: 0; }
 
 .box-panel {
   margin: 2px 0 8px;

@@ -1542,6 +1542,7 @@ function mapEventToCalendarEntry(event, teamId, sport, leagueId) {
   const venueObj = competition?.venue || {};
   return {
     id: `${sport}_${event.id}_${teamId}`,
+    gameId: String(event.id),
     sport,
     leagueId: leagueId || null,
     leagueLabel: calendarLeagueLabel(sport, leagueId),
@@ -1575,6 +1576,7 @@ function mapKboGameToCalendarEntry(game, teamCode) {
 
   return {
     id: `kbo_${game.gameId}_${teamCode}`,
+    gameId: String(game.gameId),
     sport: 'kbo',
     leagueId: null,
     leagueLabel: calendarLeagueLabel('kbo', null),
