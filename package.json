@@ -1,6 +1,6 @@
 {
   "name": "peeks",
-  "version": "1.2.13",
+  "version": "1.3.0",
   "description": "PEEKS — always-on-top sports widget built with Electron",
   "license": "MIT",
   "main": "main.js",

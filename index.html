@@ -22,18 +22,6 @@
           <button id="refresh-btn" class="icon-btn refresh-btn" type="button" data-i18n-aria="toolbar.refresh" aria-label="Refresh">
             <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
           </button>
-          <button id="home-btn" class="icon-btn home-btn" type="button" data-i18n-aria="toolbar.home" aria-label="Home">
-            <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-          </button>
-          <button id="calendar-btn" class="icon-btn calendar-btn" type="button" data-i18n-aria="toolbar.calendar" aria-label="Calendar">
-            <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-          </button>
-          <button id="toggle-rank-btn" class="icon-btn" type="button" data-i18n-aria="toolbar.rank" aria-label="Standings">
-            <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
-          </button>
-          <button id="settings-btn" class="icon-btn" type="button" data-i18n-aria="toolbar.settings" aria-label="Settings">
-            <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          </button>
         </div>
       </header>
 
@@ -55,24 +43,30 @@
             <span id="opacity-val" class="stealth-val">100%</span>
           </div>
           <div class="stealth-row">
-            <span class="stealth-label" data-i18n="stealth.ghost">고스트 모드</span>
-            <span class="stealth-desc" data-i18n="stealth.ghostDesc">마우스 올릴 때만 선명하게</span>
+            <label class="stealth-text" for="ghost-mode-cb">
+              <span class="stealth-label" data-i18n="stealth.ghost">고스트 모드</span>
+              <span class="stealth-desc" data-i18n="stealth.ghostDesc">마우스 올릴 때만 선명하게</span>
+            </label>
             <label class="toggle-switch">
               <input type="checkbox" id="ghost-mode-cb" />
               <span class="toggle-thumb"></span>
             </label>
           </div>
           <div class="stealth-row">
-            <span class="stealth-label" data-i18n="stealth.mono">모노크롬</span>
-            <span class="stealth-desc" data-i18n="stealth.monoDesc">흑백 위장 (코더 모드 켜면 비활성)</span>
+            <label class="stealth-text" for="mono-mode-cb">
+              <span class="stealth-label" data-i18n="stealth.mono">모노크롬</span>
+              <span class="stealth-desc" data-i18n="stealth.monoDesc">흑백 위장 (코더 모드 켜면 비활성)</span>
+            </label>
             <label class="toggle-switch">
               <input type="checkbox" id="mono-mode-cb" />
               <span class="toggle-thumb"></span>
             </label>
           </div>
           <div class="stealth-row">
-            <span class="stealth-label" data-i18n="stealth.coder">코더 모드</span>
-            <span class="stealth-desc" data-i18n="stealth.coderDesc">터미널 및 JSON 위장.</span>
+            <label class="stealth-text" for="coder-mode-cb">
+              <span class="stealth-label" data-i18n="stealth.coder">코더 모드</span>
+              <span class="stealth-desc" data-i18n="stealth.coderDesc">터미널 및 JSON 위장.</span>
+            </label>
             <label class="toggle-switch">
               <input type="checkbox" id="coder-mode-cb" />
               <span class="toggle-thumb"></span>
@@ -88,6 +82,13 @@
                 ><input type="radio" name="coder-format" id="coder-format-code" value="code" /> <span data-i18n="stealth.formatCode">코드</span></label
               >
             </div>
+          </div>
+          <div class="stealth-row">
+            <div class="stealth-text">
+              <span class="stealth-label" data-i18n="stealth.boss">빠른 숨기기</span>
+              <span class="stealth-desc" data-i18n="stealth.bossDesc">Esc를 두 번 누르면 창이 바로 최소화됩니다</span>
+            </div>
+            <span class="key-hint" aria-hidden="true"><kbd>Esc</kbd><kbd>Esc</kbd></span>
           </div>
         </div>
 
@@ -121,7 +122,7 @@
               <button class="sport-tab" data-sport="worldcup" data-i18n="tabs.worldcup">World Cup</button>
             </div>
             <div class="team-search-wrap">
-              <span class="team-search-icon">🔍</span>
+              <svg class="team-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg>
               <input id="team-search-input" class="team-search-input" type="text" data-i18n-placeholder="teamSearch.placeholder" placeholder="Search teams..." autocomplete="off" spellcheck="false" />
               <button id="team-search-clear" class="team-search-clear hidden" type="button" data-i18n-aria="aria.clearSearch" aria-label="Clear">✕</button>
             </div>
@@ -151,8 +152,10 @@
               <div id="worldcup-checkbox-list" class="team-checkbox-list"></div>
             </div>
           </div>
+          <p id="team-search-empty" class="gr-empty hidden" data-i18n="teamSearch.empty">검색 결과가 없습니다</p>
           <div class="settings-teams-footer">
-            <button id="save-favorite-btn" type="button" class="btn-apply-favorites" data-i18n="btn.save">저장</button>
+            <span id="favorite-count" class="favorite-count" aria-live="polite"></span>
+            <button id="save-favorite-btn" type="button" class="btn-apply-favorites" data-i18n="btn.done">완료</button>
           </div>
         </div>
       </section>
@@ -177,10 +180,10 @@
               <svg class="toggle-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
             </button>
             <div class="games-filter-tabs" id="games-filter-tabs">
-              <button class="games-filter-btn active" data-games-sport="nba">🏀</button>
-              <button class="games-filter-btn" data-games-sport="baseball">⚾</button>
-              <button class="games-filter-btn" data-games-sport="soccer">⚽</button>
-              <button class="games-filter-btn games-filter-btn--wc" data-games-sport="worldcup" title="FIFA World Cup">🏆</button>
+              <button class="games-filter-btn active" data-games-sport="nba">NBA</button>
+              <button class="games-filter-btn" data-games-sport="baseball" data-i18n="tabs.baseball">야구</button>
+              <button class="games-filter-btn" data-games-sport="soccer" data-i18n="tabs.soccer">축구</button>
+              <button class="games-filter-btn games-filter-btn--wc" data-games-sport="worldcup" title="FIFA World Cup" data-i18n="tabs.worldcup">월드컵</button>
             </div>
           </div>
           <!-- 야구 MLB/KBO 서브탭 (⚾ 선택 시 표시) -->
@@ -250,6 +253,7 @@
                 <thead>
                   <tr>
                     <th class="col-rank">#</th>
+                    <th class="col-epl-logo"></th>
                     <th class="col-team" data-i18n="table.team">Team</th>
                     <th class="col-w">W</th>
                     <th class="col-l">L</th>
@@ -265,6 +269,7 @@
                 <thead>
                   <tr>
                     <th class="col-rank">#</th>
+                    <th class="col-epl-logo"></th>
                     <th class="col-team" data-i18n="table.team">Team</th>
                     <th class="col-w">W</th>
                     <th class="col-l">L</th>
@@ -339,6 +344,26 @@
 
       <footer id="status" aria-live="polite"></footer>
       </div>
+
+      <!-- 하단 탭바: 창이 좁아도 네 메뉴가 항상 보임 -->
+      <nav class="dock">
+        <button id="home-btn" class="dock-btn home-btn" type="button" data-i18n-aria="toolbar.home" aria-label="Home">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          <span class="dock-label" data-i18n="nav.home">홈</span>
+        </button>
+        <button id="calendar-btn" class="dock-btn calendar-btn" type="button" data-i18n-aria="toolbar.calendar" aria-label="Calendar">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <span class="dock-label" data-i18n="nav.calendar">일정</span>
+        </button>
+        <button id="toggle-rank-btn" class="dock-btn" type="button" data-i18n-aria="toolbar.rank" aria-label="Standings">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          <span class="dock-label" data-i18n="nav.rank">순위</span>
+        </button>
+        <button id="settings-btn" class="dock-btn" type="button" data-i18n-aria="toolbar.settings" aria-label="Settings">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span class="dock-label" data-i18n="nav.settings">설정</span>
+        </button>
+      </nav>
     </main>
 
     <script src="renderer.js"></script>

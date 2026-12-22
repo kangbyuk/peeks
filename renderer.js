@@ -5,7 +5,6 @@ const SCORE_IDLE_REFRESH_MS = 30 * 60 * 1000;
 /** 창 최소화·숨김 또는 탭이 백그라운드일 때 (배터리·트래픽 절약) */
 const SCORE_LIVE_PEEK_MS = 2 * 60 * 1000;
 const SCORE_IDLE_PEEK_MS = 45 * 60 * 1000;
-const CARD_ACCENTS = ['#4d8cff', '#9c6ddf', '#2ec882', '#ff8040', '#ffc43d', '#df6e6e'];
 const SPORT_EMOJI = { nba: '🏀', mlb: '⚾', kbo: '🔴', soccer: '⚽', worldcup: '🏆' };
 
 /** main.js WC_LEAGUE_ID 와 동일 */
@@ -100,6 +99,23 @@ let peeksLang = readStoredLang();
 
 const I18N = {
   ko: {
+    'nav.home': '홈',
+    'nav.calendar': '일정',
+    'nav.rank': '순위',
+    'nav.settings': '설정',
+    'stealth.boss': '빠른 숨기기',
+    'stealth.bossDesc': 'Esc를 두 번 누르면 창이 바로 최소화됩니다',
+    'btn.done': '완료',
+    'setup.count': '응원 팀 {n}개 · 자동 저장',
+    'teamSearch.empty': '검색 결과가 없습니다',
+    'card.next': '다음',
+    'card.win': '승',
+    'card.loss': '패',
+    'card.draw': '무',
+    'box.open': '선수 기록 보기',
+    'game.canceled': '취소',
+    'time.today': '오늘',
+    'rank.toggleFav': '눌러서 응원 팀 추가·해제',
     'tab.stealth': '몰래보기',
     'tab.teams': '팀 관리',
     'tab.general': '기본 설정',
@@ -122,7 +138,6 @@ const I18N = {
     'aria.faCupGames': 'FA컵 경기',
     'aria.faCupStandings': 'FA컵 순위',
     'standings.faCupNoTable': 'FA컵은 리그 순위표가 없습니다. "오늘 경기"에서 일정·결과를 확인하세요.',
-    'btn.save': '저장',
     'teamSearch.placeholder': '팀 이름 검색...',
     'aria.clearSearch': '지우기',
     'toolbar.refresh': '새로고침',
@@ -158,7 +173,6 @@ const I18N = {
     'card.dataPrep': '데이터 준비 중...',
     'card.cardError': '카드 오류',
     'card.loadingTeam': '로딩 중...',
-    'status.selectOneMin': '최소 1개 이상 선택해 주세요.',
     'status.loadingData': '데이터 로딩 중...',
     'status.checkConnection': '연결 확인',
     'status.manualRefresh': '수동 새로고침...',
@@ -227,6 +241,23 @@ const I18N = {
     'standings.mlbBadgeWcTitle': '와일드카드 시리즈(시드 3–6)'
   },
   en: {
+    'nav.home': 'Home',
+    'nav.calendar': 'Schedule',
+    'nav.rank': 'Standings',
+    'nav.settings': 'Settings',
+    'stealth.boss': 'Quick hide',
+    'stealth.bossDesc': 'Press Esc twice to minimize instantly',
+    'btn.done': 'Done',
+    'setup.count': '{n} teams · saved',
+    'teamSearch.empty': 'No teams found',
+    'card.next': 'Next',
+    'card.win': 'W',
+    'card.loss': 'L',
+    'card.draw': 'D',
+    'box.open': 'Show player stats',
+    'game.canceled': 'Canceled',
+    'time.today': 'Today',
+    'rank.toggleFav': 'Click to follow or unfollow',
     'tab.stealth': 'Stealth',
     'tab.teams': 'Teams',
     'tab.general': 'General',
@@ -249,7 +280,6 @@ const I18N = {
     'aria.faCupGames': 'FA Cup games',
     'aria.faCupStandings': 'FA Cup standings',
     'standings.faCupNoTable': 'The FA Cup has no league table. Check "All games" for fixtures and results.',
-    'btn.save': 'Save',
     'teamSearch.placeholder': 'Search teams...',
     'aria.clearSearch': 'Clear',
     'toolbar.refresh': 'Refresh',
@@ -285,7 +315,6 @@ const I18N = {
     'card.dataPrep': 'Preparing data...',
     'card.cardError': 'Card error',
     'card.loadingTeam': 'Loading...',
-    'status.selectOneMin': 'Select at least one team.',
     'status.loadingData': 'Loading data...',
     'status.checkConnection': 'Check connection',
     'status.manualRefresh': 'Refreshing...',
@@ -379,10 +408,14 @@ function applyI18nStaticDom() {
   });
   document.querySelectorAll('[data-i18n-aria]').forEach((el) => {
     const k = el.getAttribute('data-i18n-aria');
-    if (k) el.setAttribute('aria-label', t(k));
+    if (k) {
+      el.setAttribute('aria-label', t(k));
+      el.title = t(k);
+    }
   });
   const sel = document.getElementById('locale-select');
   if (sel) sel.value = peeksLang;
+  syncFavoriteCount();
   const tmSel = document.getElementById('time-mode-select');
   if (tmSel) tmSel.value = timeMode;
 }
@@ -415,47 +448,6 @@ function gaTrack(eventName, params = {}) {
   } catch (_) { /* noop */ }
 }
 
-function favoriteEntryKey(ft) {
-  return `${ft.sport}:${ft.teamId}:${ft.leagueId || ''}`;
-}
-
-function teamNameFromCheckboxInput(input) {
-  if (!input) return '';
-  const label = input.closest('label');
-  if (!label) return String(input.value || '');
-  const clone = label.cloneNode(true);
-  clone.querySelectorAll('input').forEach((el) => el.remove());
-  clone.querySelectorAll('.team-checkbox-conf').forEach((el) => el.remove());
-  const text = clone.textContent.replace(/\s+/g, ' ').trim();
-  return text || String(input.value);
-}
-
-function findCheckboxForFavoriteEntry(entry) {
-  const { teamId, sport, leagueId } = entry;
-  const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(teamId) : String(teamId).replace(/"/g, '\\"');
-  if (sport === 'nba') {
-    return nbaCheckboxListEl?.querySelector(`input[type="checkbox"][value="${esc}"]`);
-  }
-  if (sport === 'mlb') {
-    return mlbCheckboxListEl?.querySelector(`input[type="checkbox"][value="${esc}"]`);
-  }
-  if (sport === 'kbo') {
-    return kboCheckboxListEl?.querySelector(`input[type="checkbox"][value="${esc}"]`);
-  }
-  if (sport === 'soccer') {
-    const lid = leagueId || 'eng.1';
-    const le = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(lid) : lid;
-    return soccerCheckboxListEl?.querySelector(
-      `input[type="checkbox"][value="${esc}"][data-league="${le}"]`
-    );
-  }
-  if (sport === 'worldcup') {
-    return worldcupCheckboxListEl?.querySelector(`input[type="checkbox"][value="${esc}"]`);
-  }
-  return null;
-}
-
-// ── DOM 참조 ──
 const statusEl = document.getElementById('status');
 const easternBody = document.getElementById('east-body');
 const westernBody = document.getElementById('west-body');
@@ -798,6 +790,7 @@ function syncWindowGlass() {
 }
 
 function applyCoderMode() {
+  monoModeCb.disabled = coderMode;   // 코더 모드에서는 모노크롬이 적용되지 않음
   document.body.classList.toggle('coder-mode', coderMode);
   syncWindowGlass();
   if (coderFormatRowEl) coderFormatRowEl.classList.toggle('hidden', !coderMode);
@@ -869,37 +862,76 @@ function activateSportTab(sport) {
   if (sport === 'worldcup') {
     activateWorldCupSetupTab();
   }
+  applyTeamSearch(teamSearchInput.value);
+}
+
+/** 팀 관리 한 줄 — 모든 종목 공용. 변경은 목록 상위에서 위임 처리(즉시 저장) */
+function teamOptionHTML({ id, sport, leagueId = '', logo, name, short = '', checked }) {
+  return `
+    <label class="team-checkbox-item${checked ? ' checked' : ''}">
+      <input type="checkbox" value="${escapeHtmlText(String(id))}" data-sport="${sport}" data-league="${leagueId}" ${checked ? 'checked' : ''} />
+      <img class="team-checkbox-logo" src="${escapeHtmlText(logo || '')}" alt="" loading="lazy" onerror="this.style.visibility='hidden'" />
+      <span class="team-checkbox-name">${teamNameHTML(name, short)}</span>
+    </label>`;
+}
+
+/** 응원 중인 팀을 맨 위로 올려서 그림 */
+function fillTeamOptions(listEl, options) {
+  if (!listEl) return;
+  listEl.innerHTML = [...options].sort((a, b) => Number(b.checked) - Number(a.checked)).map(teamOptionHTML).join('');
+  applyTeamSearch(teamSearchInput.value);
+}
+
+function isFavoriteTeam(teamId, sport, leagueId = null) {
+  return favoriteTeams.some((ft) => ft.sport === sport && String(ft.teamId) === String(teamId)
+    && (!leagueId || !ft.leagueId || ft.leagueId === leagueId));
+}
+
+function syncFavoriteCount() {
+  const el = document.getElementById('favorite-count');
+  if (el) el.textContent = t('setup.count', { n: favoriteTeams.length });
+}
+
+let favoriteReloadTimer = null;
+
+/** 응원 팀 한 팀만 추가·해제 — 다른 팀과 드래그로 정한 순서는 그대로 둠 */
+function setFavoriteTeam({ teamId, sport, leagueId = '', name = '' }, on) {
+  const same = (ft) => ft.sport === sport && String(ft.teamId) === String(teamId);
+  if (on === favoriteTeams.some(same)) return;
+  if (on) {
+    favoriteTeams = [...favoriteTeams, leagueId ? { teamId, sport, leagueId } : { teamId, sport }];
+    gaTrack('add_team', { team_name: name || String(teamId), sport, league_id: leagueId });
+  } else {
+    favoriteTeams = favoriteTeams.filter((ft) => !same(ft));
+  }
+  localStorage.setItem(FAVORITE_TEAMS_KEY, JSON.stringify(favoriteTeams));
+  syncFavoriteCount();
+  renderTeamCards();
+  // 여러 팀을 연달아 눌러도 요청은 한 번만
+  clearTimeout(favoriteReloadTimer);
+  favoriteReloadTimer = setTimeout(() => {
+    getSoccerLeagueIdsToPrefetch().forEach((lid) => {
+      if (!soccerTeamsByLeague[lid]?.length) loadSoccerLeagueData(lid);
+    });
+    loadTeamGameStatus();
+    loadNextGame();
+    invalidateCalendarCache(currentView === 'calendar');
+  }, 400);
 }
 
 function fillWorldCupCheckboxList(teams) {
-  const lid = WC_LEAGUE_ID;
-  const savedIds = favoriteTeams
-    .filter((ft) => ft.sport === 'worldcup' && (ft.leagueId === lid || !ft.leagueId))
-    .map((ft) => ft.teamId);
-  if (!worldcupCheckboxListEl) return;
-  worldcupCheckboxListEl.innerHTML = teams
-    .map((t) => {
-      const checked = savedIds.includes(t.teamId);
-      const label = escapeHtmlText(worldCupNationDisplayName({ team: t.team, name: t.team, abbr: t.abbr }));
-      return `
-        <label class="team-checkbox-item${checked ? ' checked' : ''}">
-          <input type="checkbox" value="${t.teamId}" data-sport="worldcup" data-league="${lid}" ${checked ? 'checked' : ''} />
-          ${label}
-        </label>`;
-    })
-    .join('');
-  worldcupCheckboxListEl.querySelectorAll('.team-checkbox-item').forEach((label) => {
-    label.querySelector('input').addEventListener('change', (e) => {
-      label.classList.toggle('checked', e.target.checked);
-    });
-  });
+  fillTeamOptions(worldcupCheckboxListEl, teams.map((tm) => ({
+    id: tm.teamId, sport: 'worldcup', leagueId: WC_LEAGUE_ID, logo: tm.logo,
+    name: worldCupNationDisplayName({ team: tm.team, name: tm.team, abbr: tm.abbr }),
+    checked: isFavoriteTeam(tm.teamId, 'worldcup')
+  })));
 }
 
 function activateWorldCupSetupTab() {
   const teams = soccerTeamsByLeague[WC_LEAGUE_ID];
   if (!worldcupCheckboxListEl) return;
   if (!teams || !teams.length) {
-    worldcupCheckboxListEl.innerHTML = `<div style="font-size:10px;color:#7a8fa8;padding:6px 4px">${escapeHtmlText(t('allGames.loadingWorldCup'))}</div>`;
+    worldcupCheckboxListEl.innerHTML = `<div class="gr-empty">${escapeHtmlText(t('allGames.loadingWorldCup'))}</div>`;
     loadSoccerLeagueData(WC_LEAGUE_ID);
   } else {
     fillWorldCupCheckboxList(teams);
@@ -915,7 +947,7 @@ function activateSoccerSetupTab(leagueId) {
   });
   const teams = soccerTeamsByLeague[lid];
   if (!teams || !teams.length) {
-    soccerCheckboxListEl.innerHTML = `<div style="font-size:10px;color:#7a8fa8;padding:6px 4px">${escapeHtmlText(t('soccer.loadingLeague', { name: SOCCER_LEAGUES[lid]?.name || lid }))}</div>`;
+    soccerCheckboxListEl.innerHTML = `<div class="gr-empty">${escapeHtmlText(t('soccer.loadingLeague', { name: SOCCER_LEAGUES[lid]?.name || lid }))}</div>`;
     loadSoccerLeagueData(lid);
   } else {
     fillSoccerCheckboxList(teams, lid);
@@ -924,27 +956,9 @@ function activateSoccerSetupTab(leagueId) {
 
 // ── 체크박스 목록 렌더링 ──
 function fillCheckboxList(teams, sport) {
-  const containerEl = sport === 'mlb' ? mlbCheckboxListEl : nbaCheckboxListEl;
-  const savedIds = favoriteTeams.filter((ft) => ft.sport === sport).map((ft) => ft.teamId);
-
-  containerEl.innerHTML = teams
-    .map((t) => {
-      const checked = savedIds.includes(t.teamId);
-      const conf = t.conference?.slice(0, 1) || '';
-      return `
-        <label class="team-checkbox-item${checked ? ' checked' : ''}">
-          <input type="checkbox" value="${t.teamId}" data-sport="${sport}" ${checked ? 'checked' : ''} />
-          ${t.team}
-          <span class="team-checkbox-conf">${conf}</span>
-        </label>`;
-    })
-    .join('');
-
-  containerEl.querySelectorAll('.team-checkbox-item').forEach((label) => {
-    label.querySelector('input').addEventListener('change', (e) => {
-      label.classList.toggle('checked', e.target.checked);
-    });
-  });
+  fillTeamOptions(sport === 'mlb' ? mlbCheckboxListEl : nbaCheckboxListEl, teams.map((tm) => ({
+    id: tm.teamId, sport, logo: tm.logo, name: tm.team, short: tm.short, checked: isFavoriteTeam(tm.teamId, sport)
+  })));
 }
 
 // ── KBO 팀 체크박스 렌더링 ──
@@ -955,44 +969,17 @@ async function fillKboCheckboxList() {
   if (!kboTeamsMeta.length) {
     kboTeamsMeta = await window.standingsAPI.kboGetTeams();
   }
-  const savedCodes = favoriteTeams.filter((ft) => ft.sport === 'kbo').map((ft) => ft.teamId);
-  kboCheckboxListEl.innerHTML = kboTeamsMeta.map((t) => {
-    const checked = savedCodes.includes(t.code);
-    return `<label class="team-checkbox-item${checked ? ' checked' : ''}">
-      <input type="checkbox" value="${t.code}" data-sport="kbo" ${checked ? 'checked' : ''} />
-      <img class="team-checkbox-logo" src="${t.logo}" alt="" onerror="this.style.display='none'" style="width:14px;height:14px;object-fit:contain;margin-right:4px;">
-      ${escapeHtmlText(t.name)}
-    </label>`;
-  }).join('');
-  kboCheckboxListEl.querySelectorAll('.team-checkbox-item').forEach((label) => {
-    label.querySelector('input').addEventListener('change', (e) => {
-      label.classList.toggle('checked', e.target.checked);
-    });
-  });
+  fillTeamOptions(kboCheckboxListEl, kboTeamsMeta.map((tm) => ({
+    id: tm.code, sport: 'kbo', logo: tm.logo, name: tm.name, checked: isFavoriteTeam(tm.code, 'kbo')
+  })));
 }
 
 // ── 축구 팀 체크박스 렌더링 ──
 function fillSoccerCheckboxList(teams, leagueId) {
-  const savedIds = favoriteTeams
-    .filter((ft) => ft.sport === 'soccer' && ft.leagueId === leagueId)
-    .map((ft) => ft.teamId);
-
-  soccerCheckboxListEl.innerHTML = teams
-    .map((t) => {
-      const checked = savedIds.includes(t.teamId);
-      return `
-        <label class="team-checkbox-item${checked ? ' checked' : ''}">
-          <input type="checkbox" value="${t.teamId}" data-sport="soccer" data-league="${leagueId}" ${checked ? 'checked' : ''} />
-          ${t.team}
-        </label>`;
-    })
-    .join('');
-
-  soccerCheckboxListEl.querySelectorAll('.team-checkbox-item').forEach((label) => {
-    label.querySelector('input').addEventListener('change', (e) => {
-      label.classList.toggle('checked', e.target.checked);
-    });
-  });
+  fillTeamOptions(soccerCheckboxListEl, teams.map((tm) => ({
+    id: tm.teamId, sport: 'soccer', leagueId, logo: tm.logo, name: tm.team, short: tm.short,
+    checked: isFavoriteTeam(tm.teamId, 'soccer', leagueId)
+  })));
 }
 
 // ── 팀 찾기 ──
@@ -1528,74 +1515,6 @@ function gameRowCoderHTML(game, sport) {
 }
 
 // ── EPL 전용 축구 카드 본문 HTML ──
-function soccerCardBodyHTML(status, sport = 'soccer', leagueId = null) {
-  if (!status || status.mode === 'none') {
-    return `<div class="card-no-game">${escapeHtmlText(t('card.noGameToday'))}</div>`;
-  }
-  if (status.mode === 'loading') {
-    return `<div class="card-no-game">${escapeHtmlText(t('card.loadingData'))}</div>`;
-  }
-
-  const wcAbbr = (abbr) => {
-    if (sport !== 'worldcup' || peeksLang !== 'ko') return escapeHtmlText(String(abbr || ''));
-    const a = String(abbr || '').toUpperCase();
-    const ko = WC_NATION_NAME_KO[a];
-    return escapeHtmlText(ko || abbr || '');
-  };
-
-  // 축구 상태 텍스트: "1H 23'" / "HT" / "2H 67'" / "FT" 등
-  const statusCls = status.mode === 'live' ? 'live'
-    : (status.period || '').toLowerCase().includes('ht') || (status.period || '').includes('halftime') ? 'ht'
-    : '';
-
-  const soccerVenueHtml = (status.venueCity || status.venue)
-    ? `<div class="card-venue">🏟 ${escapeHtmlText(status.venueCity || status.venue)}</div>`
-    : '';
-
-  if (status.mode === 'live' || status.mode === 'post') {
-    const label = status.mode === 'post' ? 'FT' : status.period || 'LIVE';
-    return `
-      <div class="card-soccer-body">
-        <div class="card-soccer-team">
-          <img class="card-soccer-logo" src="${status.myLogo || ''}" alt="" onerror="this.style.display='none'" />
-          <span class="card-soccer-abbr">${wcAbbr(status.myAbbr)}</span>
-        </div>
-        <div class="card-soccer-center">
-          <span class="card-soccer-score">${status.myScore} – ${status.oppScore}</span>
-          <span class="card-soccer-status ${statusCls}">${escapeHtmlText(label)}</span>
-          ${soccerVenueHtml}
-        </div>
-        <div class="card-soccer-team">
-          <img class="card-soccer-logo" src="${status.oppLogo || ''}" alt="" onerror="this.style.display='none'" />
-          <span class="card-soccer-abbr">${wcAbbr(status.oppAbbr)}</span>
-        </div>
-      </div>`;
-  }
-  if (status.mode === 'pre') {
-    const prefix = status.isHome ? 'vs' : '@';
-    const timeOnly = status.startDateISO
-      ? formatMatchTimeOnly(status.startDateISO, { sport, leagueId })
-      : '-';
-    return `
-      <div class="card-soccer-body">
-        <div class="card-soccer-team">
-          <img class="card-soccer-logo" src="${status.myLogo || ''}" alt="" onerror="this.style.display='none'" />
-          <span class="card-soccer-abbr">${wcAbbr(status.myAbbr)}</span>
-        </div>
-        <div class="card-soccer-center">
-          <span class="card-soccer-score" style="font-size:11px;letter-spacing:0">${prefix} ${wcAbbr(status.oppAbbr)}</span>
-          <span class="card-soccer-status">${timeOnly}</span>
-          ${soccerVenueHtml}
-        </div>
-        <div class="card-soccer-team">
-          <img class="card-soccer-logo" src="${status.oppLogo || ''}" alt="" onerror="this.style.display='none'" />
-          <span class="card-soccer-abbr">${wcAbbr(status.oppAbbr)}</span>
-        </div>
-      </div>`;
-  }
-  return `<div class="card-no-game">${escapeHtmlText(t('card.checking'))}</div>`;
-}
-
 // ── MLB 투수 정보 HTML ──
 function pitcherHTML(pitcher, mode) {
   try {
@@ -1622,96 +1541,114 @@ function pitcherHTML(pitcher, mode) {
   }
 }
 
-// ── 카드 본문: 오늘 경기 상태 ──
-function cardBodyHTML(status, sport = 'nba') {
-  try {
-    if (!status || status.mode === 'none') {
-      return `<div class="card-no-game">${escapeHtmlText(t('card.noGameToday'))}</div>`;
-    }
-    if (status.mode === 'loading') {
-      return `<div class="card-no-game">${escapeHtmlText(t('card.loadingData'))}</div>`;
-    }
-    if (status.mode === 'error' || status.mode === 'unknown') {
-      return `<div class="card-no-game">${escapeHtmlText(t('card.checking'))}</div>`;
-    }
-    const venueHtml = (status.venueCity || status.venue)
-      ? `<div class="card-venue">🏟 ${escapeHtmlText(status.venueCity || status.venue)}</div>`
-      : '';
+/** 넓은 창은 전체 이름, 좁은 창은 짧은 이름 (CSS가 하나만 보여 줌) */
+function teamNameHTML(full, short, abbr = '') {
+  if (abbr) return `<span class="nm-abbr">${escapeHtmlText(abbr)}</span><span class="nm-long">${teamNameHTML(full, short)}</span>`;
+  const f = `<span class="nm-full">${escapeHtmlText(full)}</span>`;
+  return short && short !== full ? `<span class="nm-short">${escapeHtmlText(short)}</span>${f}` : f;
+}
 
-    if (status.mode === 'live') {
-      return `
-        <div class="card-score-header">
-          <span class="live-dot">●</span>
-          <span class="card-period">${status.period || ''}</span>
-        </div>
-        <div class="card-score-row">
-          <span class="card-abbr">${status.myAbbr || ''}</span>
-          <span class="card-score-big">${status.myScore ?? '0'} – ${status.oppScore ?? '0'}</span>
-          <span class="card-abbr opp">${status.oppAbbr || ''}</span>
-        </div>
-        ${venueHtml}
-        ${sport === 'mlb' ? pitcherHTML(status.pitcher, 'live') : ''}`;
-    }
-    if (status.mode === 'post') {
-      const rc = status.result === 'W' ? 'win' : 'loss';
-      return `
-        <div class="card-final-label">FINAL <span class="card-result ${rc}">${status.result || ''}</span></div>
-        <div class="card-score-row">
-          <span class="card-abbr">${status.myAbbr || ''}</span>
-          <span class="card-score-big">${status.myScore ?? '0'} – ${status.oppScore ?? '0'}</span>
-          <span class="card-abbr opp">${status.oppAbbr || ''}</span>
-        </div>
-        ${venueHtml}
-        ${sport === 'mlb' ? pitcherHTML(status.pitcher, 'post') : ''}`;
-    }
-    if (status.mode === 'pre') {
-      const prefix = status.isHome ? 'vs' : '@';
-      const venue = { sport, homeAbbr: status.isHome ? status.myAbbr : status.oppAbbr };
-      const timeStr = status.startDateISO ? formatMatchLocalTime(status.startDateISO, venue) : '-';
-      return `
-        <div class="card-no-game">${escapeHtmlText(t('card.gameScheduled'))}</div>
-        <div class="card-pre-detail">${prefix} ${status.oppAbbr || ''} · ${escapeHtmlText(timeStr)}</div>
-        ${venueHtml}
-        ${sport === 'mlb' || sport === 'kbo' ? pitcherHTML(status.pitcher, 'pre') : ''}`;
-    }
-    return `<div class="card-no-game">${escapeHtmlText(t('card.checking'))}</div>`;
-  } catch (e) {
-    console.error('[cardBodyHTML] 렌더링 오류:', e, status);
-    return `<div class="card-no-game">${escapeHtmlText(t('card.dataPrep'))}</div>`;
+/** 팀 약어 표시 — 월드컵은 한국어 국가명 */
+function cardAbbr(abbr, sport) {
+  const a = String(abbr || '');
+  if (sport === 'worldcup' && peeksLang === 'ko') return WC_NATION_NAME_KO[a.toUpperCase()] || a;
+  return a;
+}
+
+/** 다음 경기: 오늘·내일은 말로, 그 외는 12/25(금) */
+function formatNextGameTime(isoDateStr, venue = null) {
+  try {
+    const date = new Date(isoDateStr);
+    const { timeZone } = displayTimeZone(venue, date);
+    const dayKey = (d) => new Intl.DateTimeFormat('en-CA', { timeZone }).format(d);
+    const diff = Math.round((new Date(dayKey(date)) - new Date(dayKey(new Date()))) / 86400000);
+    const time = formatMatchTimeOnly(isoDateStr, venue);
+    if (diff === 0) return `${t('time.today')} ${time}`;
+    if (diff === 1) return `${t('time.tomorrow')} ${time}`;
+    const md = new Intl.DateTimeFormat('en-US', { timeZone, month: 'numeric', day: 'numeric' }).format(date);
+    const wd = new Intl.DateTimeFormat(peeksLang === 'en' ? 'en-US' : 'ko-KR', { timeZone, weekday: 'short' }).format(date);
+    return `${md}(${wd}) ${time}`;
+  } catch (_) {
+    return t('time.tbd');
   }
 }
 
-// ── 카드 푸터: 다음 경기 ──
+/** 먼 날짜는 아주 좁은 창에서 시각을 접음 (오늘·내일은 항상 시각까지) */
+function nextGameTimeHTML(isoDateStr, venue) {
+  const text = formatNextGameTime(isoDateStr, venue);
+  const m = /^(\d+\/\d+\(.+?\)) (.+)$/.exec(text);
+  return m ? `${escapeHtmlText(m[1])}<span class="dt-time"> ${escapeHtmlText(m[2])}</span>` : escapeHtmlText(text);
+}
+
+/** 카드 우측 상단 상태: 진행 중 / 경기 시각 / 결과 */
+function cardStateHTML(status, sport, leagueId) {
+  if (status?.mode === 'live') {
+    return `<span class="card-state is-live"><span class="live-dot"></span>${escapeHtmlText(status.period || 'LIVE')}</span>`;
+  }
+  if (status?.mode === 'pre') {
+    const venue = { sport, leagueId, homeAbbr: status.isHome ? status.myAbbr : status.oppAbbr };
+    return `<span class="card-state">${escapeHtmlText(status.startDateISO ? formatNextGameTime(status.startDateISO, venue) : t('time.tbd'))}</span>`;
+  }
+  if (status?.mode === 'post') {
+    const [cls, key] = { W: ['win', 'card.win'], D: ['draw', 'card.draw'] }[status.result] || ['loss', 'card.loss'];
+    return `<span class="card-state">${escapeHtmlText(t('calendar.finished'))} <b class="card-result ${cls}">${escapeHtmlText(t(key))}</b></span>`;
+  }
+  return '';
+}
+
+// ── 카드 본문: 전 종목 공용 스코어보드 ──
+function cardBodyHTML(status, sport, nextGame) {
+  const mode = status?.mode;
+  if (!['live', 'pre', 'post'].includes(mode)) {
+    // 다음 경기가 있으면 아래 '다음' 줄이 대신 알려 주므로 빈 문구는 생략
+    if (nextGame && (!mode || mode === 'none')) return '';
+    const key = !mode || mode === 'none' ? 'card.noGameToday' : mode === 'loading' ? 'card.loadingData' : 'card.checking';
+    return `<div class="card-body"><div class="card-no-game">${escapeHtmlText(t(key))}</div></div>`;
+  }
+  const side = (who, abbr, logo) => `
+    <div class="sb-side sb-side--${who}">
+      ${logo ? `<img class="sb-logo" src="${escapeHtmlText(logo)}" alt="" onerror="this.style.display='none'" />` : ''}
+      <span class="sb-abbr">${escapeHtmlText(cardAbbr(abbr, sport))}</span>
+    </div>`;
+  const my = Number(status.myScore), opp = Number(status.oppScore);
+  const lose = (a, b) => (mode === 'post' && a < b ? ' is-lose' : '');
+  const center = mode === 'pre'
+    ? `<div class="sb-center sb-center--pre">${status.isHome ? 'vs' : '@'}</div>`
+    : `<div class="sb-center"><span class="sb-score${lose(my, opp)}">${escapeHtmlText(status.myScore ?? '0')}</span><span class="sb-dash">:</span><span class="sb-score${lose(opp, my)}">${escapeHtmlText(status.oppScore ?? '0')}</span></div>`;
+  const place = status.venueCity || status.venue;
+  const pitcher = sport === 'mlb' || sport === 'kbo' ? pitcherHTML(status.pitcher, mode) : '';
+  return `
+    <div class="card-body">
+      <div class="scoreboard">${side('my', status.myAbbr, status.myLogo)}${center}${side('opp', status.oppAbbr, status.oppLogo)}</div>
+      ${pitcher || (place ? `<div class="card-venue">${escapeHtmlText(place)}</div>` : '')}
+    </div>`;
+}
+
+// ── 카드 하단: 다음 경기 ──
 function cardFooterHTML(nextGame, status, sport = 'nba', ctx = {}) {
   if (status?.mode === 'live' || status?.mode === 'pre') return '';
   if (!nextGame) return '';
+  const label = `<span class="card-next-label">${escapeHtmlText(t('card.next'))}</span>`;
   if (nextGame.seasonEnd) {
-    return `<div class="card-footer"><span class="card-next-label">NEXT</span><span class="card-next-date">${escapeHtmlText(t('card.seasonEnd'))}</span></div>`;
+    return `<div class="card-footer">${label}<span class="card-next-date">${escapeHtmlText(t('card.seasonEnd'))}</span></div>`;
   }
   if (!nextGame.date) return '';
-  const prefix = nextGame.isHome ? 'vs' : '@';
-  let oppDisp = nextGame.opponent?.name || '-';
-  if (sport === 'worldcup' && peeksLang === 'ko' && nextGame.opponent?.abbreviation) {
-    const a = String(nextGame.opponent.abbreviation).toUpperCase();
-    if (WC_NATION_NAME_KO[a]) oppDisp = WC_NATION_NAME_KO[a];
-  }
-  const oppName = escapeHtmlText(oppDisp);
+  const abbr = nextGame.opponent?.abbreviation || '';
+  const name = sport === 'worldcup' ? cardAbbr(abbr, sport) : (nextGame.opponent?.name || abbr || '-');
   const logoHtml = nextGame.opponent?.logo
-    ? `<img class="card-next-logo" src="${nextGame.opponent.logo}" alt="" onerror="this.style.display='none'" />`
+    ? `<img class="card-next-logo" src="${escapeHtmlText(nextGame.opponent.logo)}" alt="" onerror="this.style.display='none'" />`
     : '';
   return `
     <div class="card-footer">
-      <span class="card-next-label">NEXT</span>
-      <div class="card-next-match">
-        <span class="card-next-prefix">${prefix}</span>
-        ${logoHtml}
-        <span class="card-next-opponent">${oppName}</span>
-      </div>
-      <span class="card-next-date">${escapeHtmlText(formatMatchLocalTime(nextGame.date, {
+      ${label}
+      <span class="card-next-prefix">${nextGame.isHome ? 'vs' : '@'}</span>
+      ${logoHtml}
+      <span class="card-next-opponent" title="${escapeHtmlText(name)}">${teamNameHTML(name, sport === 'worldcup' ? '' : abbr)}</span>
+      <span class="card-next-date">${nextGameTimeHTML(nextGame.date, {
         sport,
-        homeAbbr: nextGame.isHome ? ctx.myAbbr : nextGame.opponent?.abbreviation,
+        homeAbbr: nextGame.isHome ? ctx.myAbbr : abbr,
         leagueId: ctx.leagueId
-      }))}</span>
+      })}</span>
     </div>`;
 }
 
@@ -1852,7 +1789,7 @@ function renderTeamCards() {
     shouldShowFavoriteCardForHeadToHead(ft, h2hWinners)
     && (showOffseasonCards || !isFavoriteOffseason(ft))
   );
-  const html = displayOrder.map((ft, idx) => {
+  const html = displayOrder.map((ft) => {
     const { teamId, sport, leagueId } = ft;
     const offseasonCls = isFavoriteOffseason(ft) ? ' team-card--offseason' : '';
     try {
@@ -1862,7 +1799,6 @@ function renderTeamCards() {
       const hasAnyTeams = nbaTeams.length || mlbTeams.length || hasSoccer;
       const status = teamGameStatuses[key] || (hasAnyTeams ? { mode: 'none' } : { mode: 'loading' });
       const nextGame = teamNextGames[key];
-      const accent = CARD_ACCENTS[idx % CARD_ACCENTS.length];
 
       const teamName = team
         ? (sport === 'worldcup' ? worldCupNationDisplayName(team) : (team.team || team.name))
@@ -1880,57 +1816,44 @@ function renderTeamCards() {
           <pre class="${preCls}">${fullHtml}</pre>
         </div>`;
       }
-      const abbr = team?.abbr || teamName.slice(0, 3).toUpperCase();
       const isSoccer = (sport === 'soccer' || sport === 'epl' || sport === 'worldcup');
       const isKbo = sport === 'kbo';
       const rank = isKbo ? '' : formatRankLabel(team, sport);
       const record = isSoccer
-        ? (team ? `${team.w}W ${team.d ?? '-'}D ${team.l}L` : '-')
+        ? (team ? (peeksLang === 'ko' ? `${team.w}승 ${team.d ?? '-'}무 ${team.l}패` : `${team.w}W ${team.d ?? '-'}D ${team.l}L`) : '-')
         : isKbo ? ''
         : (team ? `${team.w}-${team.l}` : '-');
       const logoHtml = team?.logo
         ? `<img class="card-team-logo" src="${team.logo}" alt="" onerror="this.style.display='none'" />`
         : `<span class="card-sport-emoji">${SPORT_EMOJI[sport] || '🔴'}</span>`;
 
-      let bodyInner = '';
-      try {
-        bodyInner = isSoccer ? soccerCardBodyHTML(status, sport, leagueId) : cardBodyHTML(status, sport);
-      } catch (e) {
-        console.error(`[renderCard] bodyHTML 오류 (${key}):`, e);
-        bodyInner = `<div class="card-no-game">${escapeHtmlText(t('card.dataPrep'))}</div>`;
-      }
-      const bodyHTML = `<div class="card-body">${bodyInner}</div>`;
-
-      let footerHTML = '';
-      try {
-        footerHTML = cardFooterHTML(nextGame, status, sport, { myAbbr: team?.abbr, leagueId });
-      } catch (e) {
-        console.error(`[renderCard] footerHTML 오류 (${key}):`, e);
-      }
-
       const wcClick = sport === 'worldcup';
-      const wcTitle = wcClick
-        ? ` title="${escapeHtmlText(t('calendar.nationSchedule', { name: teamName }))}"`
-        : '';
+      const boxable = !wcClick && (status.mode === 'live' || status.mode === 'post');
+      const title = wcClick ? t('calendar.nationSchedule', { name: teamName }) : boxable ? t('box.open') : '';
+      const opp = status.opponentName || status.oppAbbr;
+      const cls = ['team-card', status.mode === 'live' ? 'is-live' : '', wcClick ? 'team-card--clickable' : '', boxable ? 'box-row' : '']
+        .filter(Boolean).join(' ') + offseasonCls;
       return `
-        <div class="team-card${wcClick ? ' team-card--clickable' : ''}${offseasonCls}" data-key="${key}" data-team-id="${teamId}" data-sport="${sport}" data-league="${leagueId || ''}" style="--accent:${accent}"${wcTitle}>
+        <div class="${cls}" data-key="${key}" data-team-id="${teamId}" data-sport="${sport}" data-league="${leagueId || ''}"${title ? ` title="${escapeHtmlText(title)}"` : ''}${boxRowAttrs(boxable, sport, status.matchKey, leagueId, {
+          live: status.mode === 'live',
+          homeName: status.isHome ? teamName : opp,
+          awayName: status.isHome ? opp : teamName,
+          homeFirst: status.isHome
+        })}>
           <div class="card-header">
-            <div class="card-header-left">
-              ${logoHtml}
-              <span class="card-team-name">${teamName}</span>
-              <span class="card-abbr-name">${abbr}</span>
+            ${logoHtml}
+            <div class="card-title">
+              <span class="card-team-name" title="${escapeHtmlText(teamName)}">${teamNameHTML(teamName, team?.short)}</span>
+              <span class="card-meta">${[rank, record].filter((v) => v && v !== '-').map((v) => `<span>${escapeHtmlText(v)}</span>`).join('')}</span>
             </div>
-            <div class="card-meta">
-              <span class="card-rank">${rank}</span>
-              <span class="card-record">${record}</span>
-            </div>
+            ${cardStateHTML(status, sport, leagueId)}
           </div>
-          ${bodyHTML}
-          ${footerHTML}
+          ${cardBodyHTML(status, sport, nextGame)}
+          ${cardFooterHTML(nextGame, status, sport, { myAbbr: team?.abbr, leagueId })}
         </div>`;
     } catch (e) {
       console.error(`[renderCard] 카드 렌더링 오류 (${sport}_${teamId}):`, e);
-      return `<div class="team-card" style="--accent:#666"><div class="card-no-game">${escapeHtmlText(t('card.cardError'))}</div></div>`;
+      return `<div class="team-card"><div class="card-no-game">${escapeHtmlText(t('card.cardError'))}</div></div>`;
     }
   }).join('');
 
@@ -1946,6 +1869,7 @@ function renderTeamCards() {
     if (coderBlock) coderBlock.classList.add('score-flash');
   }
   pendingFlashIds.clear();
+  restoreOpenBoxPanel(myTeamsListEl);
 }
 
 // ── 즐겨찾기 추가 (All Games → My Teams) ──
@@ -2005,45 +1929,59 @@ function formatGameTime(isoDateStr, venue = null) {
   }
 }
 
-/** ALL GAMES 한 줄: 팀 로고 + 이름 (즐겨찾기 구분 없음) */
-function allGamesTeamCell(side, sport, team) {
-  const isAway = side === 'away';
+/** 경기 한 줄의 팀 쪽: 로고가 점수 옆에 붙고 이름은 바깥쪽. 좁은 창에서는 약어만 */
+function matchSideHTML(pos, sport, team, { lose = false, badge = '' } = {}) {
   const logoHtml = team.logo
-    ? `<img class="gr-logo" src="${team.logo}" alt="" onerror="this.style.display='none'" />`
+    ? `<img class="gr-logo" src="${escapeHtmlText(team.logo)}" alt="" onerror="this.style.visibility='hidden'" />`
     : `<span class="gr-logo-fallback">${SPORT_EMOJI[sport] || ''}</span>`;
-  let label = team.name || team.abbr || '?';
-  if (sport === 'worldcup' && peeksLang === 'ko') {
-    label = worldCupNationDisplayName({ team: label, name: label, abbr: team.abbr });
-  }
-  const nm = escapeHtmlText(String(label));
-  const cls = isAway ? 'gr-team-slot gr-team-slot--away' : 'gr-team-slot gr-team-slot--home';
-  return `<span class="${cls}" title="${nm}">
+  const full = calendarTeamDisplayName(team, sport);
+  const isKoNation = sport === 'worldcup' && peeksLang === 'ko';
+  const name = isKoNation ? full : (team.short || full);
+  const abbr = isKoNation ? full : (team.abbr || name);
+  return `<span class="gr-side gr-side--${pos}${lose ? ' is-lose' : ''}" title="${escapeHtmlText(full)}">
     ${logoHtml}
-    <span class="gr-team-name">${nm}</span>
+    <span class="gr-name">${escapeHtmlText(name)}</span><span class="gr-abbr">${escapeHtmlText(abbr)}</span>${badge}
   </span>`;
 }
 
-function gameRowHTML(game, sport) {
-  const statusCls  = game.state === 'in' ? 'live' : game.state === 'post' ? 'final' : '';
-  const venue = { sport, homeAbbr: game.home?.abbr, leagueId: game.leagueId || activeSoccerGamesLeague };
-  const statusText = game.state === 'post' ? 'FIN'
-    : game.state === 'in'  ? game.status
-    : formatGameTime(game.date, venue);
-
-  const center = game.state === 'pre'
-    ? `<span class="gr-abbr">${game.away.abbr}</span><span class="gr-vs">@</span><span class="gr-abbr">${game.home.abbr}</span>`
-    : `<span class="gr-score">${game.away.score}</span><span class="gr-vs">–</span><span class="gr-score">${game.home.score}</span>`;
-
+/** 전체 경기·주간 일정 공용 한 줄. state: pre | in | post | cancel */
+function matchRowHTML({ left, right, sport, state, time, status, sub = '', attrs = '', leftBadge = '' }) {
+  const hasScore = state === 'in' || state === 'post';
+  const l = Number(left.score), r = Number(right.score);
+  const loses = (a, b) => state === 'post' && a < b;
+  const main = hasScore
+    ? `<span class="gr-score"><b class="${loses(l, r) ? 'is-lose' : ''}">${escapeHtmlText(formatCalendarScore(left.score))}</b><i>:</i><b class="${loses(r, l) ? 'is-lose' : ''}">${escapeHtmlText(formatCalendarScore(right.score))}</b></span>`
+    : `<span class="gr-time">${escapeHtmlText(time)}</span>`;
+  const statusText = hasScore || state === 'cancel' ? String(status || '') : '';
+  const subHtml = escapeHtmlText(statusText)
+    + (sub ? `<span class="gr-sub">${statusText ? ' · ' : ''}${escapeHtmlText(sub)}</span>` : '');
   return `
-    <div class="game-row${game.state !== 'pre' ? ' box-row' : ''}"${boxRowAttrs(game.state !== 'pre', sport, game.id, sport === 'soccer' ? venue.leagueId : sport === 'worldcup' ? WC_LEAGUE_ID : '', { live: game.state === 'in', awayName: game.away?.name, homeName: game.home?.name })}>
-      <span class="gr-status ${statusCls}">${escapeHtmlText(String(statusText))}</span>
-      ${allGamesTeamCell('away', sport, game.away)}
-      <div class="gr-center">${center}</div>
-      ${allGamesTeamCell('home', sport, game.home)}
+    <div class="game-row${attrs ? ' box-row' : ''}"${attrs}>
+      ${matchSideHTML('left', sport, left, { lose: loses(l, r), badge: leftBadge })}
+      <span class="gr-center">${main}${subHtml ? `<span class="gr-status${state === 'in' ? ' live' : ''}">${subHtml}</span>` : ''}</span>
+      ${matchSideHTML('right', sport, right, { lose: loses(r, l) })}
     </div>`;
 }
 
-// ── 축구 ALL GAMES: 리그별 스코어보드 선조회 (리그 탭 노출 여부 판단용) ──
+function gameRowHTML(game, sport) {
+  const venue = { sport, homeAbbr: game.home?.abbr, leagueId: game.leagueId || activeSoccerGamesLeague };
+  const boxLeague = sport === 'soccer' ? venue.leagueId : sport === 'worldcup' ? WC_LEAGUE_ID : '';
+  return matchRowHTML({
+    left: game.away, right: game.home, sport, state: game.state,
+    time: game.state === 'pre' ? formatGameTime(game.date, venue) : '',
+    status: game.state === 'post' ? t('calendar.finished') : game.status,
+    attrs: boxRowAttrs(game.state !== 'pre', sport, game.id, boxLeague,
+      { live: game.state === 'in', awayName: game.away?.name, homeName: game.home?.name })
+  });
+}
+
+const GAME_STATE_ORDER = { in: 0, pre: 1, post: 2, cancel: 3 };
+
+/** 진행 중 → 예정 → 종료 순 (같은 상태끼리는 원래 순서) */
+function sortGamesByState(games, stateOf) {
+  return [...games].sort((a, b) => (GAME_STATE_ORDER[stateOf(a)] ?? 1) - (GAME_STATE_ORDER[stateOf(b)] ?? 1));
+}
+
 function prefetchAllSoccerGamesCaches() {
   SOCCER_LEAGUE_IDS.forEach((lid) => {
     if (soccerGamesCache[lid] === undefined) {
@@ -2247,38 +2185,23 @@ async function activateNbaStandingsMode(mode) {
 }
 
 // ── KBO 경기 행 렌더링 ──
+function kboGameState(g) {
+  return {
+    LIVE: 'in', STARTED: 'in', IN_PROGRESS: 'in', RESULT: 'post', FINAL: 'post', CANCEL: 'cancel'
+  }[g.status] || 'pre';
+}
+
 function kboGameRowHTML(g) {
-  const statusMap = {
-    BEFORE: 'pre', READY: 'pre', LIVE: 'live', STARTED: 'live', IN_PROGRESS: 'live',
-    RESULT: 'post', FINAL: 'post', CANCEL: 'cancel'
-  };
-  const state = statusMap[g.status] || 'pre';
-  const statusCls = state === 'live' ? 'gr-status--live' : state === 'post' ? 'gr-status--final' : '';
-
-  let statusText;
-  if (state === 'live') statusText = g.statusInfo || 'LIVE';
-  else if (state === 'post') statusText = 'FT';
-  else if (state === 'cancel') statusText = '취소';
-  else {
-    try {
-      statusText = new Intl.DateTimeFormat('ko-KR', {
-        timeZone: 'Asia/Seoul', hour: 'numeric', minute: '2-digit', hour12: true
-      }).format(new Date(g.startTime));
-    } catch { statusText = '18:30'; }
-  }
-
-  const center = (state === 'live' || state === 'post')
-    ? `<span class="gr-score">${g.awayScore}</span><span class="gr-vs">–</span><span class="gr-score">${g.homeScore}</span>`
-    : `<span class="gr-abbr">${escapeHtmlText(g.awayAbbr)}</span><span class="gr-vs">@</span><span class="gr-abbr">${escapeHtmlText(g.homeAbbr)}</span>`;
-
-  // MLB·NBA와 동일: span + 투명 배경 (button 쓰면 OS 기본 흰 박스가 생김)
-  const boxable = state === 'live' || state === 'post';
-  return `<div class="game-row${boxable ? ' box-row' : ''}"${boxRowAttrs(boxable, 'kbo', g.gameId, '', { live: state === 'live', awayName: g.awayName, homeName: g.homeName })}>
-    <span class="gr-status ${statusCls}">${escapeHtmlText(String(statusText))}</span>
-    ${allGamesTeamCell('away', 'kbo', { logo: g.awayLogo, name: g.awayName, abbr: g.awayAbbr })}
-    <div class="gr-center">${center}</div>
-    ${allGamesTeamCell('home', 'kbo', { logo: g.homeLogo, name: g.homeName, abbr: g.homeAbbr })}
-  </div>`;
+  const state = kboGameState(g);
+  const played = state === 'in' || state === 'post';
+  return matchRowHTML({
+    left: { logo: g.awayLogo, name: g.awayName, abbr: g.awayAbbr, score: g.awayScore },
+    right: { logo: g.homeLogo, name: g.homeName, abbr: g.homeAbbr, score: g.homeScore },
+    sport: 'kbo', state,
+    time: formatMatchTimeOnly(g.startTime, { sport: 'kbo' }),
+    status: state === 'in' ? (g.statusInfo || 'LIVE') : t(state === 'cancel' ? 'game.canceled' : 'calendar.finished'),
+    attrs: boxRowAttrs(played, 'kbo', g.gameId, '', { live: state === 'in', awayName: g.awayName, homeName: g.homeName })
+  });
 }
 
 // ── 전체 경기 렌더링 ──
@@ -2305,7 +2228,9 @@ function renderAllGames() {
     syncAllGamesSeasonBadge();
     return;
   }
-  if (activeGamesSport === 'baseball' && activeBaseballGamesLeague === 'kbo') {
+  const isKboList = activeGamesSport === 'baseball' && activeBaseballGamesLeague === 'kbo';
+  games = sortGamesByState(games, isKboList ? kboGameState : (g) => g.state);
+  if (isKboList) {
     allGamesListEl.innerHTML = games.map((g) => kboGameRowHTML(g)).join('');
   } else if (activeGamesSport === 'baseball' && coderMode) {
     allGamesListEl.innerHTML = games.map((g) => gameRowCoderHTML(g, 'mlb')).join('');
@@ -2335,7 +2260,7 @@ const boxOpenKeys = new Map();        // 목록 요소 → 열려 있는 경기 
 function boxRowAttrs(enabled, sport, id, leagueId, opts = {}) {
   if (!enabled || !id) return '';
   const a = (k, v) => ` data-box-${k}="${escapeHtmlText(String(v ?? ''))}"`;
-  return a('sport', sport) + a('id', id) + a('league', leagueId || '')
+  return ' tabindex="0" role="button" aria-expanded="false"' + a('sport', sport) + a('id', id) + a('league', leagueId || '')
     + a('away', opts.awayName) + a('home', opts.homeName)
     + (opts.live ? a('live', '1') : '')
     + (opts.homeFirst ? a('first', 'home') : '');
@@ -2376,9 +2301,13 @@ function findBoxRow(container, key) {
 
 function renderBoxPanel(container, row) {
   container.querySelectorAll('.box-panel').forEach((el) => el.remove());
-  container.querySelectorAll('.box-row.is-open').forEach((el) => el.classList.remove('is-open'));
+  container.querySelectorAll('.box-row.is-open').forEach((el) => {
+    el.classList.remove('is-open');
+    el.setAttribute('aria-expanded', 'false');
+  });
   if (!row) return;
   row.classList.add('is-open');
+  row.setAttribute('aria-expanded', 'true');
   const panel = document.createElement('div');
   panel.className = 'box-panel';
   panel.innerHTML = boxPanelHTML(row, boxCache.get(boxKeyOfRow(row)));
@@ -2417,23 +2346,36 @@ function restoreOpenBoxPanel(container) {
   ensureBoxData(container, row);
 }
 
-function bindBoxList(container) {
-  container?.addEventListener('click', (e) => {
-    const row = e.target.closest('.box-row');
-    if (!row || !container.contains(row)) return;
-    if (e.target.closest('button, a')) return;   // 행 안의 버튼(국가 필터 등)은 그대로 동작
-    const key = boxKeyOfRow(row);
-    if (boxOpenKeys.get(container) === key) {
-      boxOpenKeys.delete(container);
-      renderBoxPanel(container, null);
-      return;
-    }
-    boxOpenKeys.set(container, key);
-    renderBoxPanel(container, row);
-    ensureBoxData(container, row);
+function toggleBoxRow(container, row) {
+  const key = boxKeyOfRow(row);
+  if (boxOpenKeys.get(container) === key) {
+    boxOpenKeys.delete(container);
+    renderBoxPanel(container, null);
+    return;
+  }
+  boxOpenKeys.set(container, key);
+  renderBoxPanel(container, row);
+  ensureBoxData(container, row);
+}
+
+/** pointer: false면 마우스 클릭은 호출한 쪽에서 처리 (홈 카드는 드래그와 구분해야 함) */
+function bindBoxList(container, { pointer = true } = {}) {
+  if (pointer) {
+    container?.addEventListener('click', (e) => {
+      const row = e.target.closest('.box-row');
+      if (!row || !container.contains(row)) return;
+      if (e.target.closest('button, a')) return;   // 행 안의 버튼(국가 필터 등)은 그대로 동작
+      toggleBoxRow(container, row);
+    });
+  }
+  container?.addEventListener('keydown', (e) => {
+    if ((e.key !== 'Enter' && e.key !== ' ') || !e.target.matches('.box-row')) return;
+    e.preventDefault();
+    toggleBoxRow(container, e.target);
   });
 }
 
+bindBoxList(myTeamsListEl, { pointer: false });
 bindBoxList(allGamesListEl);
 bindBoxList(calendarEventsListEl);
 
@@ -2486,7 +2428,7 @@ function setView(view) {
   tablesViewEl.classList.toggle('hidden', view !== 'all-rank');
 
   // 버튼 상태 동기화
-  homeBtn.classList.toggle('is-home', view === 'my-team');
+  homeBtn.classList.toggle('active-view', view === 'my-team');
   calendarBtn?.classList.toggle('active-view', view === 'calendar');
   toggleRankBtn.classList.toggle('active-view', view === 'all-rank');
   settingsBtn.classList.toggle('active-view', view === 'setup');
@@ -2537,12 +2479,13 @@ function clincherRowClass(c, sport = 'nba') {
 // ── 로딩용 빈 행 ──
 function loadingRow(text) {
   const msg = text !== undefined && text !== null && text !== '' ? text : t('status.loadingData');
-  return `<tr><td class="col-rank"></td><td class="col-team team" colspan="4" style="color:#7a8fa8">${escapeHtmlText(msg)}</td></tr>`;
+  return `<tr><td class="col-rank"></td><td class="col-team team" colspan="5" style="color:var(--text-3)">${escapeHtmlText(msg)}</td></tr>`;
 }
 
 function mlbMiniTableHeadHtml() {
   return `<thead><tr>
     <th class="col-rank">#</th>
+    <th class="col-epl-logo"></th>
     <th class="col-team">${escapeHtmlText(t('table.team'))}</th>
     <th class="col-w">W</th>
     <th class="col-l">L</th>
@@ -2718,9 +2661,10 @@ function teamRow(r, sport, opts) {
           : '';
     const gbCell = `<td class="col-gb">${r.gb ?? '-'}</td>`;
     return `
-    <tr class="${cls}">
+    <tr class="${cls}" data-team-id="${r.teamId}" data-sport="${sport}" title="${escapeHtmlText(t('rank.toggleFav'))}">
       <td class="col-rank">${r.rank ?? ''}</td>
-      <td class="col-team team">${r.team}${clincherBadge(r.clincher, sport)}${badge}</td>
+      <td class="col-epl-logo">${r.logo ? `<img src="${r.logo}" alt="" onerror="this.style.display='none'" />` : ''}</td>
+      <td class="col-team team">${teamNameHTML(r.team, r.short, r.abbr)}${clincherBadge(r.clincher, sport)}${badge}</td>
       <td class="col-w">${r.w ?? '-'}</td>
       <td class="col-l">${r.l ?? '-'}</td>
       <td class="col-pct">${r.pct}</td>
@@ -2743,7 +2687,6 @@ function teamRow(r, sport, opts) {
     const logoHtml = r.logo
       ? `<img src="${r.logo}" alt="" onerror="this.style.display='none'" />`
       : '';
-    const favMark = isFav ? '<span class="epl-fav-mark">★</span>' : '';
     const zoneIcon = zone === 'row-ucl'
       ? `<span class="zone-badge zone-badge--ucl">${leagueId === 'uefa.europa' ? 'R16' : 'UCL'}</span>`
                    : zone === 'row-uel' ? '<span class="zone-badge zone-badge--uel">UEL</span>'
@@ -2751,10 +2694,10 @@ function teamRow(r, sport, opts) {
                    : zone === 'row-pi'  ? '<span class="zone-badge zone-badge--pi">PO</span>'
                    : '';
     return `
-      <tr class="${zone}" data-team-id="${r.teamId}" data-sport="soccer" data-league="${leagueId}">
+      <tr class="${zone}${isFav ? ' row-fav' : ''}" data-team-id="${r.teamId}" data-sport="soccer" data-league="${leagueId}" title="${escapeHtmlText(t('rank.toggleFav'))}">
         <td class="col-rank">${r.rank ?? ''}</td>
         <td class="col-epl-logo">${logoHtml}</td>
-        <td class="col-team team">${r.team}${zoneIcon}${favMark}</td>
+        <td class="col-team team">${teamNameHTML(r.team, r.short, r.abbr)}${zoneIcon}</td>
         <td class="col-epl-num">${r.w ?? '-'}</td>
         <td class="col-epl-num">${r.d ?? '-'}</td>
         <td class="col-epl-num">${r.l ?? '-'}</td>
@@ -2767,9 +2710,10 @@ function teamRow(r, sport, opts) {
   const cls = [baseCls, cCls, favoriteRowClass(r, sport)].filter(Boolean).join(' ');
   const gbCell = sport === 'mlb' ? `<td class="col-gb">${r.gb ?? '-'}</td>` : '';
   return `
-    <tr class="${cls}">
+    <tr class="${cls}" data-team-id="${r.teamId}" data-sport="${sport}" title="${escapeHtmlText(t('rank.toggleFav'))}">
       <td class="col-rank">${r.rank ?? ''}</td>
-      <td class="col-team team">${r.team}${clincherBadge(r.clincher, sport)}</td>
+      <td class="col-epl-logo">${r.logo ? `<img src="${r.logo}" alt="" onerror="this.style.display='none'" />` : ''}</td>
+      <td class="col-team team">${teamNameHTML(r.team, r.short, r.abbr)}${clincherBadge(r.clincher, sport)}</td>
       <td class="col-w">${r.w ?? '-'}</td>
       <td class="col-l">${r.l ?? '-'}</td>
       <td class="col-pct">${r.pct}</td>
@@ -2777,48 +2721,31 @@ function teamRow(r, sport, opts) {
     </tr>`;
 }
 
-// ── 축구 순위 테이블 클릭 이벤트 (즐겨찾기 토글) ──
-// 이벤트 위임 방식 - tbody 자체에 한 번만 바인딩, 행 교체 시에도 유효
+// ── 순위표 행 클릭: 응원 팀 추가·해제 (NBA·MLB·축구 공용) ──
 function attachSoccerTableEvents() {
-  const body = soccerStdBodyEl;
-  if (!body || body._soccerClickBound) return;
-  body._soccerClickBound = true;
-  body.addEventListener('click', (e) => {
+  bindStandingsFavorites(soccerStdBodyEl);
+}
+
+function bindStandingsFavorites(root) {
+  if (!root || root._favClickBound) return;
+  root._favClickBound = true;
+  root.addEventListener('click', (e) => {
     const row = e.target.closest('tr[data-team-id]');
     if (!row) return;
-    const teamId = row.dataset.teamId;
-    let lid = row.dataset.league || activeSoccerLeague;
-    if (lid === 'uefa.champions' || lid === 'uefa.europa') {
-      const domestic = resolveDomesticLeagueIdForSoccerTeam(teamId);
-      if (domestic) lid = domestic;
+    const { teamId, sport } = row.dataset;
+    let leagueId = row.dataset.league || '';
+    if (leagueId === 'uefa.champions' || leagueId === 'uefa.europa') {
+      leagueId = resolveDomesticLeagueIdForSoccerTeam(teamId) || leagueId;
     }
-    const idx = favoriteTeams.findIndex(
-      (ft) => ft.sport === 'soccer' && String(ft.teamId) === String(teamId)
-    );
-    if (idx >= 0) {
-      favoriteTeams = favoriteTeams.filter((_, i) => i !== idx);
-    } else {
-      favoriteTeams = [...favoriteTeams, { teamId, sport: 'soccer', leagueId: lid }];
-      const nm = row.querySelector('.col-team')?.textContent?.replace(/★/g, '').trim() || String(teamId);
-      gaTrack('add_team', { team_name: nm, sport: 'soccer', league_id: lid });
-    }
-    localStorage.setItem(FAVORITE_TEAMS_KEY, JSON.stringify(favoriteTeams));
-    renderTeamCards();
-    loadTeamGameStatus();
-    loadNextGame();
-    invalidateCalendarCache(currentView === 'calendar');
-    const isNowFav = favoriteTeams.some(
-      (ft) => ft.sport === 'soccer' && String(ft.teamId) === String(teamId)
-    );
-    const mark = row.querySelector('.epl-fav-mark');
-    const nameCell = row.querySelector('.col-team');
-    if (isNowFav && !mark && nameCell) {
-      nameCell.insertAdjacentHTML('beforeend', '<span class="epl-fav-mark">★</span>');
-    } else if (!isNowFav && mark) {
-      mark.remove();
-    }
+    const on = !isFavoriteTeam(teamId, sport);
+    const name = findTeam(teamId, sport, leagueId || null)?.team || '';
+    setFavoriteTeam({ teamId, sport, leagueId, name }, on);
+    root.querySelectorAll(`tr[data-team-id="${CSS.escape(teamId)}"]`).forEach((tr) => tr.classList.toggle('row-fav', on));
   });
 }
+
+bindStandingsFavorites(nbaTablesEl);
+bindStandingsFavorites(mlbTablesEl);
 
 function renderRows(target, rows, sport = 'nba') {
   target.innerHTML = rows.map((r) => teamRow(r, sport)).join('');
@@ -2881,11 +2808,12 @@ async function loadTeamGameStatus() {
     return;
   }
 
+  const favs = favoriteTeams;   // 응답을 기다리는 동안 목록이 바뀌어도 짝이 어긋나지 않게
   // Promise.allSettled: 한 팀 실패해도 나머지는 정상 처리
   let settled;
   try {
     settled = await Promise.allSettled(
-      favoriteTeams.map(({ teamId, sport, leagueId }) => {
+      favs.map(({ teamId, sport, leagueId }) => {
         if (sport === 'kbo') return window.standingsAPI.kboFetchTeamStatus(teamId);
         return window.standingsAPI.fetchScoreboardByTeam(teamId, sport, leagueId || null);
       })
@@ -2900,7 +2828,7 @@ async function loadTeamGameStatus() {
   let hasLive = false;
 
   settled.forEach((result, i) => {
-    const { teamId, sport, leagueId } = favoriteTeams[i];
+    const { teamId, sport, leagueId } = favs[i];
     const key = `${sport}_${teamId}`;
 
     if (result.status === 'rejected') {
@@ -2919,7 +2847,7 @@ async function loadTeamGameStatus() {
         const lidArg = sport === 'worldcup' ? WC_LEAGUE_ID : leagueId;
         const myTeam = findTeam(teamId, sp, lidArg);
         if (myTeam) {
-          status.myLogo = myTeam.logo;
+          status.myLogo = myTeam.logo || status.myLogo;
           const lidResolved = sport === 'worldcup'
             ? WC_LEAGUE_ID
             : (myTeam.leagueId || leagueId || 'eng.1');
@@ -2930,7 +2858,7 @@ async function loadTeamGameStatus() {
               if (oppTeam) break;
             }
           }
-          status.oppLogo = oppTeam?.logo || '';
+          status.oppLogo = oppTeam?.logo || status.oppLogo || '';
         }
       } catch (e) {
         console.error('[scoreboard] Soccer 로고 매핑 오류:', e);
@@ -2950,7 +2878,9 @@ async function loadTeamGameStatus() {
   });
 
   renderTeamCards();
-  if (!hasLive) loadNextGame();
+  if (currentView === 'calendar' && !calendarLoading) renderCalendar();
+  const missingNext = favs.some((ft) => !(favoriteCardStatusKey(ft) in teamNextGames));
+  if (!hasLive || missingNext) loadNextGame();
   lastScorePollHadLive = hasLive;
   resetScoreboardTimer(scorePollIntervalMs(hasLive));
 }
@@ -3262,7 +3192,7 @@ function formatCalendarTime(isoDateStr, venue = null) {
     const date = new Date(isoDateStr);
     const { timeZone, label } = displayTimeZone(venue, date);
     return withTzLabel(new Intl.DateTimeFormat(peeksLang === 'en' ? 'en-GB' : 'ko-KR', {
-      timeZone, hour: '2-digit', minute: '2-digit', hour12: false
+      timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
     }).format(date), label);
   } catch (_) {
     return t('time.tbd');
@@ -3435,12 +3365,14 @@ function calendarSectionEmoji(ev) {
 function calendarMatchTeams(ev) {
   const my = {
     name: ev.teamName || ev.teamAbbr,
+    short: ev.teamShort,
     abbr: ev.teamAbbr,
     logo: ev.teamLogo,
     score: ev.myScore
   };
   const opp = {
     name: ev.opp?.name || ev.opp?.abbr,
+    short: ev.opp?.short,
     abbr: ev.opp?.abbr,
     logo: ev.opp?.logo,
     score: ev.oppScore
@@ -3448,60 +3380,30 @@ function calendarMatchTeams(ev) {
   return ev.isHome ? { home: my, away: opp } : { home: opp, away: my };
 }
 
-function calendarTeamSideHTML(team, sport, isHome) {
-  const name = escapeHtmlText(calendarTeamDisplayName(team, sport));
-  const logo = team.logo
-    ? `<img class="cal-match-logo" src="${team.logo}" alt="" onerror="this.style.display='none'" />`
-    : `<span class="cal-match-logo-fallback">${SPORT_EMOJI[sport] || ''}</span>`;
-  const homeBadge = isHome
-    ? `<span class="cal-home-badge">${escapeHtmlText(t('calendar.home'))}</span>`
-    : '';
-  if (isHome) {
-    return `<div class="cal-match-side cal-match-side--home">
-      ${homeBadge}${logo}<span class="cal-match-name">${name}</span>
-    </div>`;
-  }
-  return `<div class="cal-match-side cal-match-side--away">
-    <span class="cal-match-name">${name}</span>${logo}
-  </div>`;
+/** ESPN 일정 API는 진행 중 점수를 주지 않음 → 이미 받아 둔 응원 팀 스코어로 채움 */
+function withLiveScore(ev, gameId) {
+  if (ev.state === 'post') return ev;
+  const st = teamGameStatuses[`${ev.sport}_${ev.teamId}`];
+  if (!st || String(st.matchKey) !== gameId || (st.mode !== 'live' && st.mode !== 'post')) return ev;
+  return { ...ev, state: st.mode === 'live' ? 'in' : 'post', status: st.period || ev.status, myScore: st.myScore, oppScore: st.oppScore };
 }
 
-function calendarMatchRowHTML(ev, { showLeague = false } = {}) {
+function calendarMatchRowHTML(entry, { showLeague = false } = {}) {
+  const gameId = entry.gameId || String(entry.id || '').split('_')[1] || '';
+  const ev = withLiveScore(entry, gameId);
   const { home, away } = calendarMatchTeams(ev);
-  const isPre = ev.state === 'pre';
   const isLive = ev.state === 'in';
-  const statusCls = isLive ? 'is-live' : isPre ? 'is-pre' : '';
-  const venue = ev.venue ? `<span class="cal-match-venue">${escapeHtmlText(ev.venue)}</span>` : '';
-
-  let centerHtml;
-  if (isPre) {
-    centerHtml = `<span class="cal-match-status is-pre">${escapeHtmlText(t('calendar.scheduled'))}</span>`;
-  } else {
-    const homeScore = formatCalendarScore(home.score);
-    const awayScore = formatCalendarScore(away.score);
-    const statusText = isLive
-      ? (typeof ev.status === 'string' && ev.status ? ev.status : 'LIVE')
-      : t('calendar.finished');
-    centerHtml = `
-      <span class="cal-match-score">${escapeHtmlText(homeScore)}</span>
-      <span class="cal-match-status ${statusCls}">${escapeHtmlText(String(statusText))}</span>
-      <span class="cal-match-score">${escapeHtmlText(awayScore)}</span>`;
-  }
-
-  const gameId = ev.gameId || String(ev.id || '').split('_')[1] || '';
-  const boxable = !isPre && ev.state !== 'cancel';
-  return `<article class="cal-match${boxable ? ' box-row' : ''}"${boxRowAttrs(boxable, ev.sport, gameId, ev.sport === 'worldcup' ? (ev.leagueId || WC_LEAGUE_ID) : ev.leagueId, { live: isLive, awayName: away.name, homeName: home.name, homeFirst: true })}>
-    <div class="cal-match-meta">
-      ${showLeague ? `<span class="cal-match-league" title="${escapeHtmlText(calendarSectionLabel(ev))}">${calendarSectionEmoji(ev)}</span>` : ''}
-      <span class="cal-match-time">${escapeHtmlText(formatCalendarTime(ev.date, { sport: ev.sport, homeAbbr: home.abbr, leagueId: ev.leagueId }))}</span>
-      ${venue}
-    </div>
-    <div class="cal-match-body">
-      ${calendarTeamSideHTML(home, ev.sport, true)}
-      <div class="cal-match-center">${centerHtml}</div>
-      ${calendarTeamSideHTML(away, ev.sport, false)}
-    </div>
-  </article>`;
+  const boxable = isLive || ev.state === 'post';
+  return matchRowHTML({
+    left: home, right: away, sport: ev.sport, state: ev.state,
+    leftBadge: `<span class="gr-home">${escapeHtmlText(t('calendar.home'))}</span>`,
+    time: formatCalendarTime(ev.date, { sport: ev.sport, homeAbbr: home.abbr, leagueId: ev.leagueId }),
+    status: isLive ? (typeof ev.status === 'string' && ev.status ? ev.status : 'LIVE')
+      : t(ev.state === 'cancel' ? 'game.canceled' : 'calendar.finished'),
+    sub: showLeague ? (SOCCER_LEAGUES[ev.leagueId]?.name || String(ev.sport).toUpperCase()) : '',
+    attrs: boxRowAttrs(boxable, ev.sport, gameId, ev.sport === 'worldcup' ? (ev.leagueId || WC_LEAGUE_ID) : ev.leagueId,
+      { live: isLive, awayName: away.name, homeName: home.name, homeFirst: true })
+  });
 }
 
 function renderCalendarEventsList(anchorKey) {
@@ -3561,7 +3463,9 @@ function renderCalendar() {
   const anchor = calendarAnchorKey || kstTodayDateKey();
   const nationMode = !!calendarNationFilter;
 
-  calTodayBtn?.classList.toggle('hidden', nationMode);
+  // 이미 이번 주를 보고 있으면 버튼이 할 일이 없으므로 숨김
+  calTodayBtn?.classList.toggle('hidden', nationMode
+    || weekStartKeyKst(anchor) === weekStartKeyKst(kstTodayDateKey()));
   calPrevMonthBtn?.classList.toggle('hidden', nationMode);
   calNextMonthBtn?.classList.toggle('hidden', nationMode);
 
@@ -3570,7 +3474,10 @@ function renderCalendar() {
       calMonthLabelEl.textContent = formatCalendarMonthLabel(WC_CALENDAR_START)
         + ' – ' + formatCalendarMonthLabel(WC_CALENDAR_END).slice(5);
     } else {
-      calMonthLabelEl.textContent = formatCalendarWeekLabel(weekStartKeyKst(anchor));
+      const start = weekStartKeyKst(anchor);
+      const [, sm, sd] = start.split('-').map(Number);
+      const [, em, ed] = addDaysToKstDateKey(start, 6).split('-').map(Number);
+      calMonthLabelEl.innerHTML = `<span class="nm-abbr">${sm}/${sd}–${em}/${ed}</span><span class="nm-long">${escapeHtmlText(formatCalendarWeekLabel(start))}</span>`;
     }
   }
   renderCalendarEventsList(anchor);
@@ -3693,12 +3600,13 @@ let uefaCupViewRoundKey = null;
 async function loadUefaCupTournamentOrStandings(leagueId) {
   const wrap = document.querySelector('#soccer-tables .epl-standings-wrap');
   const cupLabel = leagueId === 'uefa.champions' ? 'UCL' : 'UEL';
-  if (wrap) wrap.innerHTML = `<div style="color:#7a8fa8;font-size:10px;padding:8px 4px">${cupLabel} 불러오는 중...</div>`;
+  if (wrap) wrap.innerHTML = `<div class="gr-empty">${cupLabel} 불러오는 중...</div>`;
 
   try {
     const data = leagueId === 'uefa.champions'
       ? await window.standingsAPI.fetchUclTournament()
       : await window.standingsAPI.fetchUelTournament();
+    if (activeSoccerLeague !== leagueId) return;
     if (data && data.roundOrder && data.roundOrder.length) {
       uefaCupBracketData = data;
       let vk = data.currentRoundKey;
@@ -3711,7 +3619,9 @@ async function loadUefaCupTournamentOrStandings(leagueId) {
     console.error(`[${cupLabel}] tournament fetch 실패`, e);
   }
 
+  if (activeSoccerLeague !== leagueId) return;   // 불러오는 동안 다른 리그로 이동함
   if (wrap) wrap.innerHTML = '';
+  ensureSoccerStandingsTableShell();   // 리그 단계: 비운 자리에 순위표를 다시 만듦
   if (soccerStdBodyEl) soccerStdBodyEl.innerHTML = loadingRow(t('allGames.loadingGeneric')).repeat(5);
   attachSoccerTableEvents();
   loadSoccerStandingsForTable(leagueId);
@@ -3913,7 +3823,7 @@ async function loadMlbStandings(options = {}) {
 
   // 설정 체크박스도 로딩 중 표시 (아직 비어 있을 때만)
   if (!mlbTeams.length) {
-    mlbCheckboxListEl.innerHTML = `<div style="font-size:10px;color:#7a8fa8;padding:6px 4px">${escapeHtmlText(t('loading.mlbTeams'))}</div>`;
+    mlbCheckboxListEl.innerHTML = `<div class="gr-empty">${escapeHtmlText(t('loading.mlbTeams'))}</div>`;
   }
 
   try {
@@ -3934,7 +3844,7 @@ async function loadMlbStandings(options = {}) {
     if (mlbAmericanDivisionsEl) mlbAmericanDivisionsEl.innerHTML = errHtml;
     if (mlbNationalDivisionsEl) mlbNationalDivisionsEl.innerHTML = errHtml;
     if (!mlbTeams.length && mlbCheckboxListEl) {
-      mlbCheckboxListEl.innerHTML = `<div style="font-size:10px;color:#7a8fa8;padding:6px 4px">${escapeHtmlText(t('loading.mlbSeason'))}</div>`;
+      mlbCheckboxListEl.innerHTML = `<div class="gr-empty">${escapeHtmlText(t('loading.mlbSeason'))}</div>`;
     }
     cachedMlbStandingsResult = null;
     // mlbStandingsLoaded는 false 유지 → 다음 탭 전환 시 재시도
@@ -4100,12 +4010,16 @@ function applyTeamSearch(query) {
       label.classList.toggle('search-hidden', q.length > 0 && !name.includes(q));
     });
   }
+  const items = activeList ? [...activeList.querySelectorAll('.team-checkbox-item')] : [];
+  document.getElementById('team-search-empty')?.classList.toggle('hidden',
+    !q || !items.length || items.some((el) => !el.classList.contains('search-hidden')));
 }
 
 // ── 설정 탭 전환 ──
 function activateSettingsTab(tab) {
   document.querySelectorAll('.settings-tab').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.settingsTab === tab);
+    if (btn.dataset.settingsTab === tab) btn.scrollIntoView({ inline: 'nearest', block: 'nearest' });
   });
   document.getElementById('settings-panel-stealth').classList.toggle('hidden', tab !== 'stealth');
   document.getElementById('settings-panel-teams').classList.toggle('hidden', tab !== 'teams');
@@ -4395,59 +4309,20 @@ teamSearchClear.addEventListener('click', () => {
   teamSearchInput.focus();
 });
 
-saveFavoriteBtn.addEventListener('click', () => {
-  const checked = [];
-  nbaCheckboxListEl.querySelectorAll('input:checked').forEach((cb) => {
-    checked.push({ teamId: cb.value, sport: 'nba' });
-  });
-  mlbCheckboxListEl.querySelectorAll('input:checked').forEach((cb) => {
-    checked.push({ teamId: cb.value, sport: 'mlb' });
-  });
-  kboCheckboxListEl.querySelectorAll('input:checked').forEach((cb) => {
-    checked.push({ teamId: cb.value, sport: 'kbo' });
-  });
-  // soccer: data-league 속성에서 leagueId 추출
-  soccerCheckboxListEl.querySelectorAll('input:checked').forEach((cb) => {
-    checked.push({ teamId: cb.value, sport: 'soccer', leagueId: cb.dataset.league || 'eng.1' });
-  });
-  worldcupCheckboxListEl?.querySelectorAll('input:checked').forEach((cb) => {
-    checked.push({ teamId: cb.value, sport: 'worldcup', leagueId: cb.dataset.league || WC_LEAGUE_ID });
-  });
-
-  if (!checked.length) {
-    setStatus(t('status.selectOneMin'));
-    setTimeout(() => setStatus(''), 2000);
-    return;
-  }
-
-  const prevKeys = new Set(favoriteTeams.map(favoriteEntryKey));
-
-  favoriteTeams = checked;
-  localStorage.setItem(FAVORITE_TEAMS_KEY, JSON.stringify(favoriteTeams));
-
-  checked.forEach((entry) => {
-    if (!prevKeys.has(favoriteEntryKey(entry))) {
-      const input = findCheckboxForFavoriteEntry(entry);
-      const teamName = input ? teamNameFromCheckboxInput(input) : String(entry.teamId);
-      gaTrack('add_team', {
-        team_name: teamName,
-        sport: entry.sport,
-        league_id: entry.leagueId || ''
-      });
-    }
-  });
-
-  // soccer / 월드컵 팀이 포함된 리그 데이터 로드 (UCL만 있으면 국내 리그까지 받아 소속 리그 마이그레이션)
-  getSoccerLeagueIdsToPrefetch().forEach((lid) => loadSoccerLeagueData(lid));
-
-  renderTeamCards();
-  loadTeamGameStatus();
-  loadNextGame();
-  if (currentView === 'calendar') {
-    invalidateCalendarCache(true);
-  }
-  setView('my-team');
+document.querySelector('.settings-teams-scroll').addEventListener('change', (e) => {
+  const input = e.target.closest('input[type="checkbox"]');
+  if (!input) return;
+  const item = input.closest('.team-checkbox-item');
+  item.classList.toggle('checked', input.checked);
+  setFavoriteTeam({
+    teamId: input.value,
+    sport: input.dataset.sport,
+    leagueId: input.dataset.league,
+    name: item.querySelector('.nm-full')?.textContent || ''
+  }, input.checked);
 });
+
+saveFavoriteBtn.addEventListener('click', () => setView('my-team'));
 
 homeBtn.addEventListener('click', () => {
   if (currentView === 'my-team') return;
@@ -4490,17 +4365,15 @@ const PERSIST_FAVORITE_ORDER_AFTER_DRAG = true;
 
 let favoriteCardPointerDrag = null; // { card, list, pointerId }
 
-function getCardInsertBeforeFromPointerY(listEl, clientY, draggingCard) {
+/** 포인터 위치 바로 뒤에 올 카드. 넓은 창의 여러 열에서는 같은 줄 안에서 좌우로 판단 */
+function getCardInsertBefore(listEl, clientX, clientY, draggingCard) {
   const siblings = [...listEl.querySelectorAll('.team-card')].filter((c) => c !== draggingCard);
-  let closest = { offset: Number.NEGATIVE_INFINITY, element: null };
-  for (const child of siblings) {
+  const multiCol = widgetEl.classList.contains('two-col');
+  return siblings.find((child) => {
     const box = child.getBoundingClientRect();
-    const offset = clientY - box.top - box.height / 2;
-    if (offset < 0 && offset > closest.offset) {
-      closest = { offset, element: child };
-    }
-  }
-  return closest.element;
+    if (!multiCol) return clientY < box.top + box.height / 2;
+    return clientY < box.top || (clientY < box.bottom && clientX < box.left + box.width / 2);
+  }) || null;
 }
 
 function syncFavoriteTeamsOrderFromDom(listEl) {
@@ -4552,9 +4425,13 @@ function onFavoriteCardPointerMove(e) {
   if (!favoriteCardPointerDrag.moved) {
     const dx = e.clientX - startX;
     const dy = e.clientY - startY;
-    if (Math.hypot(dx, dy) > CARD_CLICK_MOVE_PX) favoriteCardPointerDrag.moved = true;
+    if (Math.hypot(dx, dy) <= CARD_CLICK_MOVE_PX) return;   // 살짝 흔들린 클릭은 드래그로 보지 않음
+    favoriteCardPointerDrag.moved = true;
+    card.classList.add('dragging');
+    list.classList.add('is-reordering');
+    renderBoxPanel(list, null);
   }
-  const after = getCardInsertBeforeFromPointerY(list, e.clientY, card);
+  const after = getCardInsertBefore(list, e.clientX, e.clientY, card);
   if (after == null) {
     list.appendChild(card);
   } else {
@@ -4588,11 +4465,13 @@ function endFavoriteCardPointerDrag(e) {
   if (!favoriteCardPointerDrag) return;
   if (e && e.pointerId !== favoriteCardPointerDrag.pointerId) return;
   const { card, moved } = favoriteCardPointerDrag;
-  const isWcClick = !moved && card?.dataset.sport === 'worldcup';
-  finalizeFavoriteCardDrag(!isWcClick);
-  if (isWcClick) {
+  finalizeFavoriteCardDrag(moved);
+  if (moved || e?.type === 'pointercancel') return;
+  if (card.classList.contains('box-row')) {
+    toggleBoxRow(myTeamsListEl, card);
+  } else if (card.dataset.sport === 'worldcup') {
     const teamId = card.dataset.teamId;
-    const name = card.querySelector('.card-team-name')?.textContent?.trim();
+    const name = card.querySelector('.nm-full')?.textContent?.trim();
     openWorldCupNationSchedule(teamId, name);
   }
 }
@@ -4616,8 +4495,6 @@ myTeamsListEl?.addEventListener('pointerdown', (e) => {
     card, list: myTeamsListEl, pointerId: e.pointerId,
     startX: e.clientX, startY: e.clientY, moved: false
   };
-  card.classList.add('dragging');
-  myTeamsListEl.classList.add('is-reordering');
   try {
     card.setPointerCapture(e.pointerId);
   } catch (_) {}
@@ -4633,8 +4510,8 @@ settingsBtn.addEventListener('click', () => {
   }
   fillCheckboxList(nbaTeams, 'nba');
   if (mlbTeams.length) fillCheckboxList(mlbTeams, 'mlb');
-  activateSportTab('nba');
-  activateSettingsTab('stealth');
+  activateSportTab(activeSetupSport);   // 마지막에 보던 탭 유지
+  syncFavoriteCount();
   teamSearchInput.value = '';
   teamSearchClear.classList.add('hidden');
   syncStealthControls();
@@ -4740,6 +4617,11 @@ function applyWidgetDensity(w, h) {
   widgetEl.classList.toggle('density-standard', standard);
   widgetEl.classList.toggle('density-full', full);
   widgetEl.classList.toggle('wide', w >= 300);
+  // 폭 단계: xs(<150) · tiny(<200) · 기본(<300) · wide · two-col(카드·경기를 여러 열로)
+  widgetEl.classList.toggle('xs', w < 150);
+  widgetEl.classList.toggle('tiny', w < 200);
+  widgetEl.classList.toggle('two-col', w >= 560);
+  widgetEl.classList.toggle('short', h < 240);
 }
 
 const resizeObserver = new ResizeObserver((entries) => {

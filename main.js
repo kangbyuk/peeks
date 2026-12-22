@@ -308,6 +308,7 @@ function getEspnStatValue(entry, statName) {
 function mapConferenceRows(entries, sport = 'nba') {
   const rows = (entries || []).map((entry) => {
     const team = entry.team?.displayName || entry.team?.shortDisplayName || '-';
+    const short = entry.team?.shortDisplayName || '';
     const teamId = String(entry.team?.id || entry.team?.uid || team);
     const wins = getStat(entry, 'wins');
     const losses = getStat(entry, 'losses');
@@ -333,6 +334,7 @@ function mapConferenceRows(entries, sport = 'nba') {
     return {
       teamId,
       team,
+      short,
       abbr,
       logo,
       w: wins || '-',
@@ -364,6 +366,7 @@ function mapConferenceRows(entries, sport = 'nba') {
     const common = {
       teamId: row.teamId,
       team: row.team,
+      short: row.short,
       abbr: row.abbr,
       logo: row.logo,
       w: row.w,
@@ -593,6 +596,7 @@ function mapSoccerRows(entries, leagueId = 'eng.1') {
     const tm     = entry.team || {};
     const teamId = String(tm.id || '');
     const team   = tm.displayName || tm.shortDisplayName || '-';
+    const short  = tm.shortDisplayName || '';
     const abbr   = tm.abbreviation || tm.shortDisplayName || team.slice(0, 3).toUpperCase();
     const logo   = tm.logos?.[0]?.href || `https://a.espncdn.com/i/teamlogos/soccer/500/${teamId}.png`;
 
@@ -608,7 +612,7 @@ function mapSoccerRows(entries, leagueId = 'eng.1') {
     const pts    = gs('points') || '-';
 
     return {
-      teamId, team, abbr, logo, rank, leagueId,
+      teamId, team, short, abbr, logo, rank, leagueId,
       w: wins, d: draws, l: losses, pts,
       gb: '-', pct: '-', wl: `${wins}-${draws}-${losses}`,
       clincher: '', conference: leagueId
@@ -1017,27 +1021,56 @@ function parseNbaPlayoffScoreboardEvents(events) {
   return { sections };
 }
 
+/**
+ * 기간 스코어보드. ESPN이 dates=시작-끝 형식을 400으로 거절해서 월 단위(dates=YYYYMM)로 나눠 받음.
+ * segment: 'soccer/eng.1' 등, start/end: 'YYYY-MM-DD'(또는 하이픈 없이). 걸친 달 전체가 오므로 호출한 쪽에서 날짜를 거름.
+ * 일부 달만 실패하면 받은 것만 쓰고, 모두 실패하면 throw.
+ */
+const monthScoreboardCache = new Map();   // url 경로 → { at, promise }
+const MONTH_SCOREBOARD_TTL_MS = 30 * 1000;
+
+function fetchMonthScoreboard(segment, ym, extraQs) {
+  const pathQs = `${segment}/scoreboard?dates=${ym}&limit=500${extraQs}`;
+  const hit = monthScoreboardCache.get(pathQs);
+  if (hit && Date.now() - hit.at < MONTH_SCOREBOARD_TTL_MS) return hit.promise;
+  const get = (host) => axios.get(`https://${host}/apis/site/v2/sports/${pathQs}`, { timeout: 15000, headers: HTTP_HEADERS })
+    .then((res) => (Array.isArray(res.data?.events) ? res.data.events : []));
+  const promise = get('site.api.espn.com').catch(() => get('site.web.api.espn.com'));
+  monthScoreboardCache.set(pathQs, { at: Date.now(), promise });
+  promise.catch(() => monthScoreboardCache.delete(pathQs));
+  return promise;
+}
+
+async function fetchScoreboardRange(segment, start, end, extraQs = '') {
+  const s = String(start).replace(/-/g, ''), e = String(end).replace(/-/g, '');
+  const months = [];
+  // ESPN 날짜는 미국 기준 — 한국 시각 1일 오전 경기는 전달에 있으므로 하루 앞에서 시작
+  const from = new Date(Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8) - 1));
+  for (let y = from.getUTCFullYear(), mo = from.getUTCMonth() + 1; ; ) {
+    const ym = `${y}${String(mo).padStart(2, '0')}`;
+    if (ym > e.slice(0, 6)) break;
+    months.push(ym);
+    if (++mo > 12) { mo = 1; y++; }
+  }
+  const settled = await Promise.allSettled(months.map((ym) => fetchMonthScoreboard(segment, ym, extraQs)));
+  const ok = settled.filter((r) => r.status === 'fulfilled');
+  if (!ok.length) throw settled[0].reason;
+  const byId = new Map();
+  ok.flatMap((r) => r.value).forEach((ev) => byId.set(String(ev.id), ev));
+  return [...byId.values()];
+}
+
 async function fetchNbaPlayoffBracket() {
   // 10–12월에는 새 시즌(종료연도) 기준 — 지난 시즌 플레이오프 대진이 남지 않도록
   const y = nbaSeasonYearKST();
-  const dates = `${y}0401-${y}0701`;
-  const qs = `dates=${dates}&seasontype=3&limit=500`;
-  const urls = [
-    `https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?${qs}`,
-    `https://site.web.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?${qs}`
-  ];
-
-  for (const url of urls) {
-    try {
-      const response = await axios.get(url, { timeout: 22000, headers: HTTP_HEADERS });
-      const events = response.data?.events || [];
-      const parsed = parseNbaPlayoffScoreboardEvents(events);
-      if (parsed.sections.length) {
-        return { ...parsed, fetchedAt: new Date().toISOString() };
-      }
-    } catch (error) {
-      console.warn('[nba:playoff-bracket] 소스 실패', { url, msg: error.message });
+  try {
+    const events = await fetchScoreboardRange('basketball/nba', `${y}0402`, `${y}0701`, '&seasontype=3');
+    const parsed = parseNbaPlayoffScoreboardEvents(events);
+    if (parsed.sections.length) {
+      return { ...parsed, fetchedAt: new Date().toISOString() };
     }
+  } catch (error) {
+    console.warn('[nba:playoff-bracket] 실패', { msg: error.message });
   }
 
   return { sections: [], fetchedAt: null, error: 'No playoff events' };
@@ -1075,6 +1108,8 @@ function mapTeamGameStatus(event, teamId, sport = 'nba') {
   const oppAbbr = opponent?.team?.abbreviation || opponent?.team?.shortDisplayName || 'OPP';
   const opponentName = opponent?.team?.shortDisplayName || opponent?.team?.displayName || '상대팀';
   const isHome = myTeam.homeAway === 'home';
+  const myLogo = myTeam.team?.logo || '';
+  const oppLogo = opponent?.team?.logo || '';
 
   const venueObj = competition?.venue || {};
   const venue = venueObj.fullName || '';
@@ -1113,7 +1148,7 @@ function mapTeamGameStatus(event, teamId, sport = 'nba') {
   if (state === 'in') {
     return {
       mode: 'live',
-      myScore, oppScore, myAbbr, oppAbbr,
+      myScore, oppScore, myAbbr, oppAbbr, myLogo, oppLogo, opponentName,
       period: shortDetail || detail,
       isHome, pitcher, venue, venueCity,
       scoreKey: `${myScore}-${oppScore}`,
@@ -1122,7 +1157,7 @@ function mapTeamGameStatus(event, teamId, sport = 'nba') {
   }
   if (state === 'pre') {
     return {
-      mode: 'pre', myAbbr, oppAbbr, opponentName, isHome, startDateISO: event.date, pitcher, venue, venueCity,
+      mode: 'pre', myAbbr, oppAbbr, myLogo, oppLogo, opponentName, isHome, startDateISO: event.date, pitcher, venue, venueCity,
       matchKey
     };
   }
@@ -1130,8 +1165,8 @@ function mapTeamGameStatus(event, teamId, sport = 'nba') {
     const myWon = Number(myScore) > Number(oppScore);
     return {
       mode: 'post',
-      myScore, oppScore, myAbbr, oppAbbr,
-      result: myWon ? 'W' : 'L',
+      myScore, oppScore, myAbbr, oppAbbr, myLogo, oppLogo, opponentName,
+      result: myWon ? 'W' : Number(myScore) === Number(oppScore) ? 'D' : 'L',
       isHome, pitcher, venue, venueCity,
       scoreKey: `${myScore}-${oppScore}`,
       matchKey
@@ -1228,44 +1263,27 @@ function soccerNextGameResultFromEvent(ev, teamId) {
  */
 async function fetchNextGameSoccerScoreboardFallback(teamId, leagueId) {
   const now = new Date();
-  let datesParam;
+  let start = todayKST();
+  let end = new Date(now.getTime() + 200 * 86400000).toISOString().slice(0, 10);
   if (leagueId === WC_LEAGUE_ID) {
-    const y = yearKST();
-    datesParam = `${y}0601-${y}0731`;
-  } else {
-    const start = todayKST().replace(/-/g, '');
-    const endDate = new Date();
-    endDate.setDate(endDate.getDate() + 200);
-    const end = endDate.toISOString().slice(0, 10).replace(/-/g, '');
-    datesParam = `${start}-${end}`;
+    start = `${yearKST()}0601`;
+    end = `${yearKST()}0731`;
   }
-  const paths = [
-    `https://site.api.espn.com/apis/site/v2/sports/soccer/${leagueId}/scoreboard?dates=${datesParam}`,
-    `https://site.web.api.espn.com/apis/site/v2/sports/soccer/${leagueId}/scoreboard?dates=${datesParam}`
-  ];
-  for (const url of paths) {
-    try {
-      const response = await axios.get(url, { timeout: 15000, headers: HTTP_HEADERS });
-      const events = Array.isArray(response.data?.events) ? response.data.events : [];
-      const upcoming = events
-        .filter((ev) => {
-          const comps = ev.competitions?.[0]?.competitors || [];
-          if (!comps.some((c) => String(c.team?.id) === String(teamId))) return false;
-          const st = ev.status?.type?.state;
-          if (st === 'post') return false;
-          return new Date(ev.date) > now;
-        })
-        .sort((a, b) => new Date(a.date) - new Date(b.date));
-      const pick = upcoming[0];
-      if (pick) {
-        const mapped = soccerNextGameResultFromEvent(pick, teamId);
-        if (mapped) return mapped;
-      }
-    } catch (e) {
-      console.warn('[schedule:soccer:scoreboard-fallback] 실패', { url, message: e.message });
-    }
+  let events;
+  try {
+    events = await fetchScoreboardRange(`soccer/${leagueId}`, start, end);
+  } catch (e) {
+    console.warn('[schedule:soccer:scoreboard-fallback] 실패', { leagueId, message: e.message });
+    return null;   // 조회 실패를 '시즌 종료'로 보면 응원 팀이 홈에서 숨겨짐
   }
-  return { seasonEnd: true };
+  const pick = events
+    .filter((ev) => {
+      const comps = ev.competitions?.[0]?.competitors || [];
+      return comps.some((c) => String(c.team?.id) === String(teamId))
+        && ev.status?.type?.state !== 'post' && new Date(ev.date) > now;
+    })
+    .sort((a, b) => new Date(a.date) - new Date(b.date))[0];
+  return (pick && soccerNextGameResultFromEvent(pick, teamId)) || { seasonEnd: true };
 }
 
 /** 축구: 팀 정보 API의 nextEvent → 없으면 스코어보드 폴백 */
@@ -1443,6 +1461,7 @@ function mapGameRow(event) {
       id:    String(tm.id || ''),
       abbr,
       name,
+      short: tm.shortDisplayName || name,
       logo:  tm.logos?.[0]?.href || tm.logo || '',
       score: c?.score ?? ''
     };
@@ -1495,6 +1514,7 @@ function calendarTeamFromCompetitor(c) {
     id: String(tm.id || ''),
     abbr: tm.abbreviation || tm.shortDisplayName || '???',
     name: tm.displayName || tm.shortDisplayName || tm.name || tm.abbreviation || '???',
+    short: tm.shortDisplayName || '',
     logo: tm.logos?.[0]?.href || tm.logo || '',
     score: parseEspnCompetitorScore(c?.score)
   };
@@ -1549,6 +1569,7 @@ function mapEventToCalendarEntry(event, teamId, sport, leagueId) {
     teamId: String(teamId),
     teamAbbr: my.abbr,
     teamName: my.name,
+    teamShort: my.short,
     teamLogo: my.logo,
     date: event.date,
     isHome: myComp.homeAway === 'home',
@@ -1680,46 +1701,21 @@ function calendarEventsForTeamInRange(events, teamId, startKey, endKey) {
 
 /** NBA/MLB: 기간 스코어보드 (팀 schedule에 해당 주 일정이 없을 때) */
 async function fetchEspnScoreboardEventsInRange(sport, startKey, endKey) {
-  if (!startKey || !endKey) return [];
-  const segment = sport === 'nba' ? 'basketball/nba' : sport === 'mlb' ? 'baseball/mlb' : null;
-  if (!segment) return [];
-  const datesParam = `${startKey.replace(/-/g, '')}-${endKey.replace(/-/g, '')}`;
-  const urls = [
-    `https://site.api.espn.com/apis/site/v2/sports/${segment}/scoreboard?dates=${datesParam}`,
-    `https://site.web.api.espn.com/apis/site/v2/sports/${segment}/scoreboard?dates=${datesParam}`
-  ];
-  for (const url of urls) {
-    try {
-      const response = await axios.get(url, { timeout: 20000, headers: HTTP_HEADERS });
-      const events = Array.isArray(response.data?.events) ? response.data.events : [];
-      if (events.length) return events;
-    } catch (err) {
-      // 오프시즌 기간 조회는 ESPN이 400을 줌 — 경기 없음으로 처리 (재시도·경고 불필요)
-      if (err.response?.status === 400) return [];
-      console.warn('[calendar] ESPN scoreboard 실패', { sport, url, message: err.message });
-    }
-  }
-  return [];
+  const segment = { nba: 'basketball/nba', mlb: 'baseball/mlb' }[sport];
+  if (!segment || !startKey || !endKey) return [];
+  // 오프시즌 기간은 ESPN이 400을 줌 — 경기 없음으로 처리
+  return fetchScoreboardRange(segment, startKey, endKey).catch(() => []);
 }
 
-/** fifa.world 등: 팀 schedule API가 비어 있을 때 기간 스코어보드로 보조 */
+/** 축구: 팀 schedule API에는 지난 경기만 있을 때가 많아 기간 스코어보드로 보조 */
 async function fetchSoccerScoreboardEventsInRange(leagueId, startKey, endKey) {
   if (!leagueId || !startKey || !endKey) return [];
-  const datesParam = `${startKey.replace(/-/g, '')}-${endKey.replace(/-/g, '')}`;
-  const urls = [
-    `https://site.api.espn.com/apis/site/v2/sports/soccer/${leagueId}/scoreboard?dates=${datesParam}`,
-    `https://site.web.api.espn.com/apis/site/v2/sports/soccer/${leagueId}/scoreboard?dates=${datesParam}`
-  ];
-  for (const url of urls) {
-    try {
-      const response = await axios.get(url, { timeout: 20000, headers: HTTP_HEADERS });
-      const events = Array.isArray(response.data?.events) ? response.data.events : [];
-      if (events.length) return events;
-    } catch (err) {
-      console.warn('[calendar] scoreboard 실패', { leagueId, url, message: err.message });
-    }
+  try {
+    return await fetchScoreboardRange(`soccer/${leagueId}`, startKey, endKey);
+  } catch (err) {
+    console.warn('[calendar] scoreboard 실패', { leagueId, message: err.message });
+    return [];
   }
-  return [];
 }
 
 async function fetchCalendarForFavorites(favorites, startKey, endKey) {
@@ -2044,10 +2040,9 @@ function parseUclMatchups(events) {
 }
 
 async function fetchUefaCupScoreboardTournament(leagueId, roundsDef, datesParam, logTag) {
-  const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${leagueId}/scoreboard?dates=${datesParam}`;
   try {
-    const response = await axios.get(url, { timeout: 15000, headers: HTTP_HEADERS });
-    const allEvents = Array.isArray(response.data?.events) ? response.data.events : [];
+    const [start, end] = datesParam.split('-');
+    const allEvents = await fetchScoreboardRange(`soccer/${leagueId}`, start, end);
     if (!allEvents.length) return null;
 
     const roundMap = {};
@@ -2080,12 +2075,21 @@ async function fetchUefaCupScoreboardTournament(leagueId, roundsDef, datesParam,
   }
 }
 
+/** 라운드 날짜표는 2026년 토너먼트 기준 → 현재 시즌 연도로 옮김 (7월부터는 다음 해 토너먼트) */
+function fetchUefaCupThisSeason(leagueId, roundsDef, logTag) {
+  const [y, mo] = todayKST().split('-').map(Number);
+  const year = String(mo >= 7 ? y + 1 : y);
+  const shift = (d) => d.replace('2026', year);
+  const rounds = roundsDef.map((r) => ({ ...r, start: shift(r.start), end: shift(r.end) }));
+  return fetchUefaCupScoreboardTournament(leagueId, rounds, `${year}0130-${year}0701`, logTag);
+}
+
 async function fetchUclTournament() {
-  return fetchUefaCupScoreboardTournament('uefa.champions', UCL_ROUNDS, '20260130-20260701', 'ucl');
+  return fetchUefaCupThisSeason('uefa.champions', UCL_ROUNDS, 'ucl');
 }
 
 async function fetchUelTournament() {
-  return fetchUefaCupScoreboardTournament('uefa.europa', UEL_ROUNDS, '20260130-20260701', 'uel');
+  return fetchUefaCupThisSeason('uefa.europa', UEL_ROUNDS, 'uel');
 }
 
 async function fetchWorldCupTournament() {
